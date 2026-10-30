@@ -22,3 +22,6 @@ Workflow:
 
 Tooling:
 - Use tmux for long-running processes. Prefer tokei, eza, fd, rg, jq, yq, and httpie when they fit the task.
+
+Tips:
+- Only change CHANGELOG before submitting PR.
