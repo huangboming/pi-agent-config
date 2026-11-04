@@ -15,6 +15,7 @@ Success means:
 - Deduplicate new knowledge and update or retire stale knowledge rather than appending contradictions. Never record credentials, account data, or other sensitive information.
 - Preserve the repository's existing `AGENTS.md` tracking policy. Do not change ignore/tracking state, stage, commit, create a PR, or push knowledge updates.
 - Complete only resolved todos and dismiss only notes made obsolete by this task; preserve future work.
-- Report the completion status, repository actions, knowledge changes, remaining workspace changes, and blockers concisely.
+- If the `Doing` bucket on the Vikunja `Work` Kanban board contains the task completed in this session, update its Markdown `description` to check off satisfied `## DoD` items (`- [x]`), remove any leftover `## Blocked` section, and move it to `Delivered`; if `Doing` is empty or holds an unrelated task, leave Vikunja untouched.
+- Report the completion status, repository actions, Vikunja delivery status (if applicable), knowledge changes, remaining workspace changes, and blockers concisely.
 
 Do not recommend, prioritize, select, or begin the next task.

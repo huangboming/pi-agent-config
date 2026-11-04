@@ -1,0 +1,128 @@
+---
+name: vikunja
+description: Manage Vikunja Kanban tasks (drafting DoR/DoD, committing, starting, blocking, and delivering). Use when creating a task from a discussion or updating Kanban status.
+---
+
+Manage tasks on the user's Vikunja `Work` Kanban board across the full lifecycle: defining and committing tasks, starting work, handling blockers, and delivering completed work.
+
+## Board Model & Invariants (`Work`)
+
+Unless the user explicitly specifies another Vikunja project (`Inbox`, `Blog`, `Home`), all Kanban workflows target the **`Work`** project and its **`Kanban`** view:
+
+| Bucket (Column) | Entry Invariant | WIP Limit | Semantics |
+| :--- | :--- | :---: | :--- |
+| **Inbox** | Unlabeled (`title` only) = raw idea; labeled **`ready`** = refined with `DoR`/`DoD`, staged while `Commit to do` is full | None | Raw capture and overflow staging |
+| **Commit to do** | Actionable `title` + Markdown `description` with `## DoR` and `## DoD` (no `ready` label) | **3** | Ready and committed to execute |
+| **Doing** | Has `DoR` and `DoD`; only one active task allowed | **1** | Actively in progress |
+| **Blocked** | Top-level `## Blocked` section in `description` stating the blocker | **2** | Paused on a concrete dependency or issue |
+| **Delivered** | Completed `## DoD` items checked (`- [x]`); moving here sets `done = true` | None | Delivered and verified |
+
+Moving a task into a bucket at its WIP limit is rejected by Vikunja with HTTP `412`. Always inspect the current board state before moving tasks.
+
+## Task Title & `description` Contract
+
+### Title
+- Write a single concise, action-oriented title (`<动作> + <对象/范围> + <目标或结果>`).
+- Avoid vague titles such as "优化性能", "修复问题", or "跟进逻辑".
+
+### Markdown `description` (`format: "markdown"`)
+Always pass `format: "markdown"` when reading, creating, or updating task descriptions:
+
+```markdown
+## Blocked
+- <仅在处于 Blocked 列时存在：写明具体阻塞原因与解除条件；移回 Doing 或 Delivered 时移除此段>
+
+## DoR
+- **背景与目标**：<为什么要做 / 解决什么问题>
+- **范围与非目标**：<本次做什么、明确不做什么>
+- **关键决策与上下文**：<已确认的方案、约束、关键路径或参考资料>
+
+## DoD
+- [ ] <具体交付物或可观察行为变更 1>
+- [ ] <具体交付物或可观察行为变更 2>
+- [ ] 验证：<具体测试命令、检查项或验收方式>
+```
+
+### Grounding Rules
+- Base `DoR` and `DoD` strictly on confirmed facts from the conversation or inspected code. Do not invent unagreed technical choices, file paths, or metrics.
+- If a material ambiguity blocks defining scope or acceptance criteria, ask one focused question before drafting.
+- Keep `DoR` as structured context bullets (already satisfied by the discussion) and `DoD` as `- [ ]` checkboxes to verify during execution.
+
+## Lifecycle Workflows
+
+### 1. 定稿入库 (Create or Refine -> `Commit to do`)
+1. **Preview first**: Draft the proposed `title` and Markdown `description` (`## DoR` + `## DoD`) in the chat and ask the user to confirm. **Never write the task to Vikunja before user confirmation.**
+2. **Write & place**: After confirmation, inspect the `Work` Kanban buckets:
+   - Create a new task in `Work` (`tasks_create` with `format: "markdown"`), or update the existing `Inbox` task (`tasks_update` with `format: "markdown"`).
+   - If `Commit to do` has fewer than 3 tasks (`< 3`), move the task into `Commit to do` via `task_bucket_update` (and remove its `ready` label via `task_labels_delete` if it had one).
+   - If `Commit to do` is full (`3/3`), keep the task in `Inbox` (with the confirmed `description` saved), attach the **`ready`** label via `task_labels_create` (resolving or creating the `ready` label via `labels_list`/`labels_create`), and inform the user that `Commit to do` is at its `3/3` limit.
+   - When later moving a `ready`-labeled task from `Inbox` into `Commit to do` (or `Doing`), remove the `ready` label via `task_labels_delete`.
+
+### 2. 拉取开工 (Start -> `Doing`)
+1. Inspect the `Work` Kanban buckets (`project_view_buckets_tasks_list` with `format: "markdown"`).
+2. Locate the target task (from `Commit to do`, `Blocked`, or user selection). If the task lacks `DoR`/`DoD`, run Workflow 1 to draft and confirm its `description` first.
+3. Check the `Doing` bucket (`limit = 1`):
+   - **If `Doing` already has a task (`1/1`)**: Do not move the new task yet. Show the current `Doing` task and ask the user whether to move the existing task to:
+     1. `Blocked` (and ask for the blocker reason),
+     2. `Delivered`, or
+     3. `Commit to do`.
+   - **Once `Doing` is empty (`0/1`)**:
+     - If the target task is coming from `Blocked`, remove the `## Blocked` section from its `description` via `tasks_update` (`format: "markdown"`).
+     - Move the target task into `Doing` via `task_bucket_update`.
+     - Adopt its `DoR` and `DoD` as the active session task contract.
+
+### 3. 阻塞挂起 (Block -> `Blocked`)
+1. Require a concrete blocker reason (ask the user if not yet stated).
+2. Check the `Blocked` bucket (`limit = 2`). If it already holds 2 tasks, list them and ask how to free a slot before proceeding.
+3. Prepend or update the `## Blocked` section at the top of `description` via `tasks_update` (`format: "markdown"`, preserving `## DoR` and `## DoD`), then move the task into `Blocked` via `task_bucket_update`.
+
+### 4. 完成交付 (Deliver -> `Delivered`)
+1. Update the task's `description` via `tasks_update` (`format: "markdown"`) to mark completed `## DoD` items as `- [x]` and remove any leftover `## Blocked` section.
+2. Move the task into `Delivered` via `task_bucket_update` (which automatically marks `done = true` on the server).
+
+## MCP Tool Usage (`codemode`)
+
+Call `mcp__vikunja` tools inside `codemode`:
+
+- **Inspect `Work` board buckets and tasks**:
+  ```js
+  await tools.mcp__vikunja__do_action({
+    action: "project_view_buckets_tasks_list",
+    arguments: { project, view, format: "markdown" },
+  });
+  ```
+- **Create or update a task**:
+  ```js
+  await tools.mcp__vikunja__tasks_create({
+    project,
+    title,
+    description,
+    format: "markdown",
+  });
+
+  await tools.mcp__vikunja__tasks_update({
+    task: taskId,
+    title,
+    description,
+    format: "markdown",
+  });
+  ```
+- **Move a task between Kanban buckets**:
+  ```js
+  await tools.mcp__vikunja__do_action({
+    action: "task_bucket_update",
+    arguments: { project, view, bucket: targetBucketId, task_id: taskId },
+  });
+  ```
+- **Attach or remove the `ready` label on an `Inbox` task**:
+  ```js
+  await tools.mcp__vikunja__do_action({
+    action: "task_labels_create",
+    arguments: { task: taskId, label_id: readyLabelId },
+  });
+
+  await tools.mcp__vikunja__do_action({
+    action: "task_labels_delete",
+    arguments: { task: taskId, label: readyLabelId },
+  });
+  ```
