@@ -11,8 +11,8 @@ Unless the user explicitly specifies another Vikunja project (`Inbox`, `Blog`, `
 
 | Bucket (Column) | Entry Invariant | WIP Limit | Semantics |
 | :--- | :--- | :---: | :--- |
-| **Inbox** | Unlabeled (`title` only) = raw idea; labeled **`ready`** = refined with `DoR`/`DoD`, staged while `Commit to do` is full | None | Raw capture and overflow staging |
-| **Commit to do** | Actionable `title` + Markdown `description` with `## DoR` and `## DoD` (no `ready` label) | **3** | Ready and committed to execute |
+| **Inbox** | Unlabeled (`title` only) = raw idea; labeled **`refined`** = refined with `DoR`/`DoD`, awaiting selection into `Commit to do` | None | Raw capture and refined backlog |
+| **Commit to do** | Actionable `title` + Markdown `description` with `## DoR` and `## DoD` (no `refined` label); selected by the user | **3** | User-selected and committed to execute |
 | **Doing** | Has `DoR` and `DoD`; only one active task allowed | **1** | Actively in progress |
 | **Blocked** | Top-level `## Blocked` section in `description` stating the blocker | **2** | Paused on a concrete dependency or issue |
 | **Delivered** | Completed `## DoD` items checked (`- [x]`); moving here sets `done = true` | None | Delivered and verified |
@@ -22,7 +22,8 @@ Moving a task into a bucket at its WIP limit is rejected by Vikunja with HTTP `4
 ## Task Title & `description` Contract
 
 ### Title
-- Write a single concise, action-oriented title (`<动作> + <对象/范围> + <目标或结果>`).
+- Prefix every title with the target project name: `<项目>：<动作> + <对象/范围> + <目标或结果>`.
+- Resolve `<项目>` from the explicitly discussed project, or default to the current repository name (ask first if neither is clear).
 - Avoid vague titles such as "优化性能", "修复问题", or "跟进逻辑".
 
 ### Markdown `description` (`format: "markdown"`)
@@ -50,13 +51,13 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 
 ## Lifecycle Workflows
 
-### 1. 定稿入库 (Create or Refine -> `Commit to do`)
+### 1. 定稿入库 (Create or Refine -> `Inbox` [`refined`])
 1. **Preview first**: Draft the proposed `title` and Markdown `description` (`## DoR` + `## DoD`) in the chat and ask the user to confirm. **Never write the task to Vikunja before user confirmation.**
-2. **Write & place**: After confirmation, inspect the `Work` Kanban buckets:
-   - Create a new task in `Work` (`tasks_create` with `format: "markdown"`), or update the existing `Inbox` task (`tasks_update` with `format: "markdown"`).
-   - If `Commit to do` has fewer than 3 tasks (`< 3`), move the task into `Commit to do` via `task_bucket_update` (and remove its `ready` label via `task_labels_delete` if it had one).
-   - If `Commit to do` is full (`3/3`), keep the task in `Inbox` (with the confirmed `description` saved), attach the **`ready`** label via `task_labels_create` (resolving or creating the `ready` label via `labels_list`/`labels_create`), and inform the user that `Commit to do` is at its `3/3` limit.
-   - When later moving a `ready`-labeled task from `Inbox` into `Commit to do` (or `Doing`), remove the `ready` label via `task_labels_delete`.
+2. **Write & label in `Inbox`**: After confirmation:
+   - Create a new task in `Work` (`tasks_create` with `format: "markdown"`, which places it in `Inbox`), or update the existing `Inbox` task (`tasks_update` with `format: "markdown"`).
+   - Attach the **`refined`** label via `task_labels_create` (resolving or creating the `refined` label via `labels_list`/`labels_create`) if not already present.
+   - Keep the task in `Inbox`; do **not** move it into `Commit to do` unless the user explicitly asks to commit it.
+   - When the user explicitly asks to move a task into `Commit to do`, verify `Commit to do` has fewer than 3 tasks (`< 3`), move it via `task_bucket_update`, and remove its `refined` label via `task_labels_delete`.
 
 ### 2. 拉取开工 (Start -> `Doing`)
 1. Inspect the `Work` Kanban buckets (`project_view_buckets_tasks_list` with `format: "markdown"`).
@@ -67,6 +68,7 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
      2. `Delivered`, or
      3. `Commit to do`.
    - **Once `Doing` is empty (`0/1`)**:
+     - If the target task still has the `refined` label, remove it via `task_labels_delete`.
      - If the target task is coming from `Blocked`, remove the `## Blocked` section from its `description` via `tasks_update` (`format: "markdown"`).
      - Move the target task into `Doing` via `task_bucket_update`.
      - Adopt its `DoR` and `DoD` as the active session task contract.
@@ -114,15 +116,15 @@ Call `mcp__vikunja` tools inside `codemode`:
     arguments: { project, view, bucket: targetBucketId, task_id: taskId },
   });
   ```
-- **Attach or remove the `ready` label on an `Inbox` task**:
+- **Attach or remove the `refined` label on an `Inbox` task**:
   ```js
   await tools.mcp__vikunja__do_action({
     action: "task_labels_create",
-    arguments: { task: taskId, label_id: readyLabelId },
+    arguments: { task: taskId, label_id: refinedLabelId },
   });
 
   await tools.mcp__vikunja__do_action({
     action: "task_labels_delete",
-    arguments: { task: taskId, label: readyLabelId },
+    arguments: { task: taskId, label: refinedLabelId },
   });
   ```
