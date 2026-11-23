@@ -9,7 +9,7 @@ From the repository root:
 ./scripts/setup.sh --harness agy
 ```
 
-Setup installs missing agy and `jq`, applies managed settings, registers selected skill bundles through a native discovery manifest, links `statusline.sh`, and generates native MCP configuration. It preserves unrelated configuration and requires confirmation before first takeover. The statusline is configured through `statusLine.command`, not just linked.
+Setup installs missing agy, `jq`, and any selected skill dependencies (`tmux` and `pi` when `pi-stage-execute` or `pi-adversarial-review` is selected), applies managed settings, registers selected skill bundles through a native discovery manifest, links `statusline.sh`, composes shared and native instructions, and generates native MCP configuration. It preserves unrelated configuration and requires confirmation before first takeover. The statusline is configured through `statusLine.command`, not just linked.
 
 ## Native locations
 
@@ -17,7 +17,7 @@ Setup installs missing agy and `jq`, applies managed settings, registers selecte
 - Selected skill references: `~/.gemini/config/skills.json` (`entries` with individual absolute paths, not a whole-library scan)
 - Statusline: `~/.gemini/antigravity-cli/statusline.sh`
 - MCP: `~/.gemini/config/mcp_config.json`
-- Composed instructions: `~/.gemini/config/rules/agent-environment.md` (`trigger: always_on`)
+- Composed instructions: `~/.gemini/config/rules/agent-environment.md` (`trigger: always_on`; appends optional `harnesses/agy/instructions.md` after selected `shared/instructions/` fragments)
 
 The skills manifest, MCP, and global rules locations are also read by the Antigravity App. CLI settings and the statusline are CLI-specific. Existing unmanaged manifest entries/exclusions and other discovery directories remain unmanaged. Native skills added under this harness's `skills/` directory are also registered; native/shared name collisions are rejected.
 

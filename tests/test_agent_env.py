@@ -123,10 +123,19 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(pi["defaultModel"], "gpt-6.1-sol")
         self.assertEqual(pi["packages"][-1], str(self.root / "harnesses/pi"))
         self.assertEqual(pi["skills"], [str(self.root / "shared/skills" / name)
-                                        for name in ("commit", "grill-me", "delegate-to-pi", "vikunja")])
+                                        for name in ("commit", "grill-me", "pi-stage-execute", "vikunja")])
         self.assertFalse((self.home / ".pi/agent/skills").exists())
         agy_skills = self.read(".gemini/config/skills.json")["entries"]
-        self.assertEqual(agy_skills, [{"path": str(self.root / "shared/skills" / name)} for name in ("commit", "grill-me", "vikunja")])
+        self.assertEqual(agy_skills, [{"path": str(self.root / "shared/skills" / name)}
+                                      for name in ("commit", "grill-me", "pi-stage-execute", "pi-adversarial-review", "vikunja")])
+        pi_instructions = (self.home / ".pi/agent/APPEND_SYSTEM.md").read_text()
+        self.assertIn("Collaboration:", pi_instructions)
+        self.assertIn("Style and execution:", pi_instructions)
+        self.assertNotIn("Verification and calibration:", pi_instructions)
+        agy_instructions = (self.home / ".gemini/config/rules/agent-environment.md").read_text()
+        self.assertIn("Collaboration:", agy_instructions)
+        self.assertIn("Verification and calibration:", agy_instructions)
+        self.assertNotIn("Style and execution:", agy_instructions)
         pi_mcp = self.read(".pi/agent/mcp.json")["mcpServers"]["vikunja"]
         self.assertEqual(pi_mcp["exposure"], "codemode")
         self.assertIn("security find-generic-password", pi_mcp["headers"]["Authorization"])
@@ -219,7 +228,7 @@ class EnvironmentTests(unittest.TestCase):
         data = self.read(".pi/agent/settings.json")
         self.assertFalse(data["terminal"]["showImages"])
         self.assertTrue(data["terminal"]["showTerminalProgress"])
-        self.assertEqual(data["enabledModels"], ["openai-codex/gpt-5.6-sol", "openai-codex/gpt-6.1-sol"])
+        self.assertEqual(data["enabledModels"], ["openai-codex/gpt-6.1-sol", "local-vllm/deepseek-v4.1-flash"])
         self.assertIn({"source": "npm:unmanaged", "skills": []}, data["packages"])
         self.assertIn("~/personal-skills", data["skills"])
         self.assertNotIn("quietStartup", data)
@@ -258,7 +267,13 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(self.read(".pi/agent/settings.json")["skills"], ["~/unmanaged"])
         self.assertEqual(self.read(".pi/agent/mcp.json")["mcpServers"], {"unmanaged": {"command": "keep"}})
         self.assertEqual(self.read(".gemini/config/skills.json")["entries"], [])
+        self.assertNotIn("Collaboration:", (self.home / ".pi/agent/APPEND_SYSTEM.md").read_text())
+        self.assertIn("Style and execution:", (self.home / ".pi/agent/APPEND_SYSTEM.md").read_text())
+        (self.root / "harnesses/pi/instructions.md").unlink()
+        (self.root / "harnesses/agy/instructions.md").unlink()
+        self.run_setup("--yes")
         self.assertFalse((self.home / ".pi/agent/APPEND_SYSTEM.md").exists())
+        self.assertFalse((self.home / ".gemini/config/rules/agent-environment.md").exists())
         self.assertTrue((self.root / "shared/skills/commit/SKILL.md").exists())
         self.assertTrue((self.home / "package-cache").exists())
 
@@ -478,8 +493,17 @@ class EnvironmentTests(unittest.TestCase):
         self.run_setup("--harness", "agy", "--yes", expected="error")
         self.run_setup("--harness", "agy", "--yes", "--take-over")
         entries = self.read(".gemini/config/skills.json")["entries"]
-        self.assertEqual(len(entries), 3)
+        self.assertEqual(len(entries), 5)
         self.assertIn(entry, entries)
+
+    def test_external_native_instructions_symlink_is_rejected(self):
+        outside = self.home.parent / "outside.md"
+        outside.write_text("external")
+        target = self.root / "harnesses/agy/instructions.md"
+        target.unlink()
+        target.symlink_to(outside)
+        self.run_setup("--harness", "agy", "--yes", expected="error")
+        self.assertFalse((self.home / ".gemini").exists())
 
     def test_native_policy_cannot_override_shared_connection(self):
         path = self.root / "harnesses/agy/settings/mcp.json"
@@ -498,6 +522,38 @@ class EnvironmentTests(unittest.TestCase):
             with self.assertRaisesRegex(env.EnvError, "Only macOS"):
                 env.main(["--yes"])
         self.assertFalse((self.home / env.STATE_PATH).exists())
+
+    def test_skill_frontmatter_has_valid_scalars_and_matching_names(self):
+        skills = sorted(ROOT.glob("shared/skills/*/SKILL.md")) + sorted(ROOT.glob("harnesses/*/skills/*/SKILL.md"))
+        self.assertTrue(skills)
+        for path in skills:
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("---\n"), f"{path}: missing opening frontmatter")
+            parts = text.split("\n---\n", 1)
+            self.assertEqual(len(parts), 2, f"{path}: missing closing frontmatter")
+            frontmatter = parts[0].splitlines()[1:]
+            keys = {}
+            current = None
+            for line in frontmatter:
+                if not line.strip():
+                    continue
+                if line[0].isspace():
+                    self.assertIsNotNone(current, f"{path}: unexpected indented line")
+                    keys[current] = (keys[current] + " " + line.strip()).strip()
+                    continue
+                self.assertIn(":", line, f"{path}: invalid frontmatter line: {line}")
+                key, value = line.split(":", 1)
+                value = value.strip()
+                if value in (">", ">-", "|", "|-"):
+                    keys[key] = ""
+                else:
+                    if not (len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"')):
+                        self.assertNotIn(": ", value, f"{path}: unquoted ': ' breaks YAML mapping in {key}")
+                        self.assertFalse(value.endswith(":"), f"{path}: trailing ':' breaks YAML mapping in {key}")
+                    keys[key] = value
+                current = key
+            self.assertEqual(keys.get("name"), path.parent.name, f"{path}: name must match directory")
+            self.assertTrue(keys.get("description"), f"{path}: description must be non-empty")
 
 
 if __name__ == "__main__":

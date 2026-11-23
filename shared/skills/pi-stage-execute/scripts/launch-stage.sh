@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly MODEL="openai-codex/gpt-6.1-sol"
-readonly THINKING="xhigh"
+readonly DEFAULT_MODEL="openai-codex/gpt-6.1-sol"
+readonly DEFAULT_THINKING="xhigh"
 readonly READY_ATTEMPTS=100
 readonly READY_INTERVAL=0.1
 
 usage() {
   cat <<'EOF'
 Usage:
-  launch-stage.sh new --repo PATH --session NAME --baseline SHA
-  launch-stage.sh resume --repo PATH --session NAME --baseline SHA --pi-session-id UUID
+  launch-stage.sh new --repo PATH --session NAME --baseline SHA [--model MODEL] [--thinking LEVEL]
+  launch-stage.sh resume --repo PATH --session NAME --baseline SHA --pi-session-id UUID [--model MODEL] [--thinking LEVEL]
 
 Reads the approved initial-stage or recovery prompt from standard input and
 starts an interactive Pi executor in a detached tmux session. Resume is only
@@ -41,6 +41,8 @@ repo=
 session=
 baseline=
 pi_session_id=
+model=$DEFAULT_MODEL
+thinking=$DEFAULT_THINKING
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -64,6 +66,16 @@ while [[ $# -gt 0 ]]; do
       pi_session_id=$2
       shift 2
       ;;
+    --model)
+      [[ $# -ge 2 ]] || fail "--model requires a provider/model identifier"
+      model=$2
+      shift 2
+      ;;
+    --thinking)
+      [[ $# -ge 2 ]] || fail "--thinking requires a level"
+      thinking=$2
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -78,6 +90,8 @@ done
 [[ -n "$session" ]] || fail "--session is required"
 [[ -n "$baseline" ]] || fail "--baseline is required"
 [[ "$session" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$ ]] || fail "session must match [A-Za-z0-9][A-Za-z0-9_-]{0,79}"
+[[ "$model" =~ ^[^[:space:]]+$ ]] || fail "--model must be non-empty without whitespace"
+[[ "$thinking" =~ ^[A-Za-z0-9_-]+$ ]] || fail "--thinking must match [A-Za-z0-9_-]+"
 
 for command_name in git tmux pi uuidgen ps awk; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command not found: $command_name"
@@ -120,8 +134,8 @@ executor_prompt="$skill_dir/references/staged-executor.md"
 pi_bin=$(command -v pi)
 pi_args=(
   "$pi_bin"
-  --model "$MODEL"
-  --thinking "$THINKING"
+  --model "$model"
+  --thinking "$thinking"
   --session-id "$pi_session_id"
   --name "$session"
   --no-extensions
@@ -134,7 +148,7 @@ pi_args=(
   "$prompt"
 )
 
-runner=$(mktemp "${TMPDIR:-/tmp}/delegate-to-pi-stage.XXXXXX")
+runner=$(mktemp "${TMPDIR:-/tmp}/pi-stage-execute.XXXXXX")
 cleanup_runner=true
 cleanup() {
   if [[ "$cleanup_runner" == true ]]; then
@@ -186,11 +200,13 @@ tmux set-option -t "$session" @delegate_executor pi
 tmux set-option -t "$session" @delegate_repo "$repo"
 tmux set-option -t "$session" @delegate_baseline "$baseline_sha"
 tmux set-option -t "$session" @delegate_pi_session_id "$pi_session_id"
+tmux set-option -t "$session" @delegate_model "$model"
+tmux set-option -t "$session" @delegate_thinking "$thinking"
 
 printf 'Started %s Pi stage in tmux session %q.\n' "$mode" "$session"
 printf 'Repository: %s\n' "$repo"
 printf 'Branch: %s\n' "$branch"
 printf 'Baseline: %s\n' "$baseline_sha"
 printf 'Pi session ID: %s\n' "$pi_session_id"
-printf 'Model: %s (%s)\n' "$MODEL" "$THINKING"
+printf 'Model: %s (%s)\n' "$model" "$thinking"
 printf 'Attach: tmux attach-session -t %q\n' "$session"

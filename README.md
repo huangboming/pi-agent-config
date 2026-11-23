@@ -38,7 +38,7 @@ The default selects both harnesses. To restore only one:
 ./scripts/setup.sh --harness agy
 ```
 
-Installation uses the official [Pi](https://pi.dev/install.sh) and [agy](https://antigravity.google/cli/install.sh) installers. Missing `tmux` (the selected Pi delegation skill) and `jq` (agy statusline) are installed through Homebrew; if needed, setup offers the official Homebrew installer. Native installers may request macOS authorization, install Node.js for Pi, and configure shell PATH. Start a new terminal afterward and complete any PATH instructions printed by the installer. Unattended Pi installation requires a supported Node.js/npm already available if its native installer cannot open a terminal.
+Installation uses the official [Pi](https://pi.dev/install.sh) and [agy](https://antigravity.google/cli/install.sh) installers. Missing `tmux` and `jq` (required by the selected Pi tmux skills and agy statusline) are installed through Homebrew; if needed, setup offers the official Homebrew installer. Native installers may request macOS authorization, install Node.js for Pi, and configure shell PATH. Start a new terminal afterward and complete any PATH instructions printed by the installer. Unattended Pi installation requires a supported Node.js/npm already available if its native installer cannot open a terminal.
 
 **Preview does not install or write configuration and never retrieves Keychain secret values.** It may inspect credential availability and run `pi list --no-approve` to identify missing packages. Config values are not printed.
 
@@ -82,9 +82,9 @@ A selection file contains three ordered, explicit lists:
 ```
 
 - Skills use `shared/skills/<name>/SKILL.md` and include their supporting files. Pi references only selected directories through runtime settings; agy references only selected bundles in its native `~/.gemini/config/skills.json` discovery manifest. Neither loads the entire shared library. Native agy skills under `harnesses/agy/skills/` are also registered there.
-- Instructions use `shared/instructions/<name>.md` and compose in listed order. Pi receives `APPEND_SYSTEM.md`; agy receives a named, always-on global rule without replacing unrelated global instructions.
+- Instructions use `shared/instructions/<name>.md` and compose in listed order, followed by optional harness-native `harnesses/<name>/instructions.md`. Pi receives `APPEND_SYSTEM.md`; agy receives a named, always-on global rule without replacing unrelated global instructions.
 - MCP definitions use `shared/mcp/<name>.json`: common `url` or `command` connection fields. Native policy belongs in each harness's `settings/mcp.json`, keyed by server name. It must not duplicate shared connection fields.
-- Missing/invalid resource references fail before configuration application. This is not a tool-call translator: the shared Vikunja skill describes MCP operations and schema discovery independently of the client, and is selected by both Pi and agy. `delegate-to-pi` is selected only by Pi initially; selecting it elsewhere also requires a Pi executor.
+- Missing/invalid resource references fail before configuration application. This is not a tool-call translator: the shared Vikunja skill describes MCP operations and schema discovery independently of the client, and is selected by both Pi and agy. `pi-stage-execute` is selected by both Pi and agy; `pi-adversarial-review` is selected by agy. Both require `tmux`, `jq`, and a Pi executable.
 
 ### Credentials and readiness
 

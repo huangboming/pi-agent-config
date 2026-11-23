@@ -25,6 +25,10 @@ INSTALLERS = {
     "pi": ("https://pi.dev/install.sh", "sh"),
     "agy": ("https://antigravity.google/cli/install.sh", "bash"),
 }
+SKILL_DEPENDENCIES = {
+    "pi-stage-execute": ("tmux", "jq", "pi"),
+    "pi-adversarial-review": ("tmux", "jq", "pi"),
+}
 DELETE = object()
 MISSING = object()
 
@@ -289,8 +293,16 @@ def deployment_for(root, home, harness, *, materialize=False):
     selected = selections(root, harness)
     native = root / "harnesses" / harness
     deployment = Deployment()
-    instructions = "\n\n".join((root / "shared/instructions" / f"{name}.md").read_text().strip()
-                                 for name in selected["instructions"])
+    instruction_parts = [
+        (root / "shared/instructions" / f"{name}.md").read_text(encoding="utf-8").strip()
+        for name in selected["instructions"]
+    ]
+    native_instructions = native / "instructions.md"
+    if native_instructions.exists():
+        if not native_instructions.is_file() or not native_instructions.resolve().is_relative_to(native.resolve()):
+            raise EnvError(f"{harness}: invalid or external native instructions.md")
+        instruction_parts.append(native_instructions.read_text(encoding="utf-8").strip())
+    instructions = "\n\n".join(part for part in instruction_parts if part)
     if instructions:
         if harness == "pi":
             deployment.files[".pi/agent/APPEND_SYSTEM.md"] = instructions + "\n"
@@ -336,10 +348,10 @@ def deployment_for(root, home, harness, *, materialize=False):
         deployment.lists[".gemini/config/skills.json"] = {"entries": agy_skills}
         deployment.links[".gemini/antigravity-cli/statusline.sh"] = str(native / "statusline.sh")
         deployment.dependencies.add("jq")
-    if "delegate-to-pi" in selected["skills"]:
-        deployment.dependencies.add("tmux")
-        if harness != "pi":
-            deployment.dependencies.add("pi")
+    for name in selected["skills"]:
+        for dependency in SKILL_DEPENDENCIES.get(name, ()):
+            if dependency != harness:
+                deployment.dependencies.add(dependency)
     render_mcp(root, home, harness, selected["mcp"], deployment, materialize=materialize)
     return deployment
 
