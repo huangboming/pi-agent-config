@@ -26,29 +26,27 @@ Prerequisites: macOS, Git, and **Python 3.9+** (available with Xcode Command Lin
 ```bash
 git clone https://github.com/huangboming/pi-agent-config.git
 cd pi-agent-config
-./scripts/setup.sh --dry-run
 ./scripts/setup.sh
 ```
 
-The default selects both harnesses. To restore only one:
+`setup.sh` previews the full plan first and prompts for confirmation before installing software or modifying configuration. The default selects both harnesses. To restore only one:
 
 ```bash
-./scripts/setup.sh --harness pi --dry-run
 ./scripts/setup.sh --harness pi
 ./scripts/setup.sh --harness agy
 ```
 
 Installation uses the official [Pi](https://pi.dev/install.sh) and [agy](https://antigravity.google/cli/install.sh) installers. Missing `tmux` and `jq` (required by the selected Pi tmux skills and agy statusline) are installed through Homebrew; if needed, setup offers the official Homebrew installer. Native installers may request macOS authorization, install Node.js for Pi, and configure shell PATH. Start a new terminal afterward and complete any PATH instructions printed by the installer. Unattended Pi installation requires a supported Node.js/npm already available if its native installer cannot open a terminal.
 
-**Preview does not install or write configuration and never retrieves Keychain secret values.** It may inspect credential availability and run `pi list --no-approve` to identify missing packages. Config values are not printed.
+**Preview (`--check` or the pre-confirmation plan) does not install or write configuration and never retrieves Keychain secret values.** It may inspect credential availability and run `pi list --no-approve` to identify missing packages. Config values are not printed.
 
 ### Confirmation and ownership
 
-Installation approval and configuration takeover are separate:
+First takeover approval is separate from regular apply/installation approval:
 
-- `--yes` approves the listed installations; it does **not** approve takeover.
+- `--yes` approves the listed installations and configuration changes; it does **not** approve first takeover.
 - Existing items require interactive confirmation before first takeover, even when their value already matches the repository.
-- `--take-over` explicitly approves first takeover of the listed items. Preview first before using it unattended.
+- `--take-over` explicitly approves first takeover of the listed existing items. Review with `--check` first before using it unattended.
 - Subsequent applications overwrite managed fields/entries, preserve unmanaged content, and retract previously managed deployments removed from the declarations.
 - Mixed JSON files are managed by field or entry. Package/skill arrays preserve unmanaged members. A selected MCP server entry is managed as a whole.
 - Empty native MCP files are treated as unconfigured. Malformed nonempty JSON is rejected with line/column diagnostics without printing values; repository declarations and ownership records must not be empty.
@@ -60,14 +58,13 @@ Ownership records live in `~/Library/Application Support/agent-environment/state
 
 | Command | Purpose |
 | --- | --- |
-| `make plan` | Preview both harnesses without modifying the environment. |
 | `make install` | Install missing harnesses and their declared tool dependencies only. |
-| `make setup` | Install missing software and synchronize managed configuration. |
-| `make check` | Read-only local configuration, installation, and credential-reference checks. |
+| `make setup` | Preview changes, confirm, install missing software, and synchronize managed configuration. |
+| `make check` | Read-only preview and local configuration, installation, and credential-reference checks. |
 | `make update` | Explicitly update Pi/packages and agy using their native commands. |
 | `make test` | Run isolated restoration tests; no real credentials or network installation. |
 
-Use `HARNESS=pi` or `HARNESS=agy` to select one harness, and `ARGS='--yes --take-over'` to pass setup options. `--dry-run`, `--check`, and `--install-only` are mutually exclusive. Applying configuration does not proactively update installed harnesses or Pi packages. New installations follow current stable sources, not historical version locks. Removing a selection does not uninstall shared dependencies or delete login/session data.
+Use `HARNESS=pi` or `HARNESS=agy` to select one harness, and `ARGS='--yes --take-over'` to pass setup options. `--check` and `--install-only` are mutually exclusive. Applying configuration does not proactively update installed harnesses or Pi packages. New installations follow current stable sources, not historical version locks. Removing a selection does not uninstall shared dependencies or delete login/session data.
 
 ## Shared resources
 

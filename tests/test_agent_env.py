@@ -110,12 +110,35 @@ class EnvironmentTests(unittest.TestCase):
         path.write_text(json.dumps(data))
 
     def test_preview_is_read_only_and_does_not_retrieve_secrets(self):
-        output = self.run_setup("--dry-run")
+        output = self.run_setup("--check", expected=1)
         self.assertIn("INSTALL Pi package", output)
         self.assertNotIn("test-only-secret", output)
         self.assertFalse((self.home / env.STATE_PATH).exists())
         self.assertFalse((self.home / ".pi").exists())
         self.assertFalse(any(call[1:2] == ["install"] or "-w" in call for call in self.calls()))
+
+    def test_apply_prompts_before_changes_and_cancel_is_read_only(self):
+        self.run_setup("--harness", "agy", "--yes")
+        settings = self.read(".gemini/antigravity-cli/settings.json")
+        settings["statusLine"]["enabled"] = False
+        self.write(".gemini/antigravity-cli/settings.json", settings)
+        error, output = self.run_setup("--harness", "agy", expected="error")
+        self.assertIn("Apply the listed configuration changes?", error)
+        self.assertIn("UPDATE .gemini/antigravity-cli/settings.json", output)
+        self.assertFalse(self.read(".gemini/antigravity-cli/settings.json")["statusLine"]["enabled"])
+        interactive_output = io.StringIO()
+        with patch("platform.system", return_value="Darwin"), \
+             patch("sys.stdin.isatty", return_value=True), \
+             patch("builtins.input", return_value="n") as prompt, \
+             contextlib.redirect_stdout(interactive_output):
+            with self.assertRaisesRegex(env.EnvError, "Cancelled"):
+                env.main(["--harness", "agy"])
+        prompt.assert_called_once()
+        self.assertIn("UPDATE .gemini/antigravity-cli/settings.json", interactive_output.getvalue())
+        self.assertFalse(self.read(".gemini/antigravity-cli/settings.json")["statusLine"]["enabled"])
+        # Idempotent re-run without visible changes does not prompt.
+        self.run_setup("--harness", "agy", "--yes")
+        self.run_setup("--harness", "agy")
 
     def test_fresh_restore_native_outputs_and_idempotence(self):
         self.run_setup("--yes")
@@ -169,7 +192,7 @@ class EnvironmentTests(unittest.TestCase):
                     path = self.home / relative
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(content)
-                self.run_setup("--dry-run")
+                self.run_setup("--check", expected=1)
                 for relative in targets:
                     self.assertEqual((self.home / relative).read_text(), content)
                 self.run_setup("--yes")

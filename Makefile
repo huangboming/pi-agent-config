@@ -1,4 +1,4 @@
-.PHONY: install setup plan check update test
+.PHONY: install setup check update test
 
 HARNESS ?= all
 ARGS ?=
@@ -8,9 +8,6 @@ install:
 
 setup:
 	./scripts/setup.sh --harness $(HARNESS) $(ARGS)
-
-plan:
-	./scripts/setup.sh --harness $(HARNESS) --dry-run $(ARGS)
 
 check:
 	./scripts/setup.sh --harness $(HARNESS) --check $(ARGS)

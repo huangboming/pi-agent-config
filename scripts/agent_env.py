@@ -604,10 +604,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--harness", choices=(*HARNESS_NAMES, "all"), default="all")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--dry-run", action="store_true", help="preview without installing or writing")
-    mode.add_argument("--check", action="store_true", help="check local configuration, dependencies and credential references")
+    mode.add_argument("--check", action="store_true", help="preview and check local configuration, dependencies and credential references without writing")
     mode.add_argument("--install-only", action="store_true", help="install missing harnesses/dependencies without applying configuration")
-    parser.add_argument("--yes", action="store_true", help="approve listed installations, not configuration takeover")
+    parser.add_argument("--yes", action="store_true", help="approve listed installations and configuration changes, not first takeover")
     parser.add_argument("--take-over", action="store_true", help="explicitly approve first takeover of the listed existing items")
     args = parser.parse_args(argv)
     if sys.version_info < (3, 9):
@@ -624,29 +623,36 @@ def main(argv=None):
     packages = missing_packages(ROOT, home) if "pi" in names and not args.install_only else []
     show_plan(names, deployments, plans, home, packages)
     manual = sorted({item for d in deployments.values() for item in d.manual})
-    if args.dry_run or args.check:
+    if args.check:
         for item in manual:
             print(f"MANUAL {item}")
-        if args.check:
-            needs_work = bool(packages or manual or any(p.actions or p.takeovers for p in plans.values()))
-            needs_work |= any(not executable(name, home) for name in names)
-            needs_work |= any(not executable(dep, home) for d in deployments.values() for dep in d.dependencies)
-            if not needs_work:
-                print("Configuration ready. Model login and live MCP connections are NOT verified.")
-            return 1 if needs_work else 0
-        return 0
+        needs_work = bool(packages or manual or any(p.actions or p.takeovers for p in plans.values()))
+        needs_work |= any(not executable(name, home) for name in names)
+        needs_work |= any(not executable(dep, home) for d in deployments.values() for dep in d.dependencies)
+        if not needs_work:
+            print("Configuration ready. Model login and live MCP connections are NOT verified.")
+        return 1 if needs_work else 0
     takeovers = {item for p in plans.values() for item in p.takeovers}
     if takeovers and not args.take_over and not args.install_only:
         confirm("Take over the listed existing configuration items?")
     required = set(names) | {dep for d in deployments.values() for dep in d.dependencies}
-    if (packages or any(not executable(name, home) for name in required)) and not args.yes:
-        confirm("Run the listed installations? Native installers may also configure shell PATH.")
+    has_installs = bool(packages or any(not executable(name, home) for name in required))
+    has_config_changes = not args.install_only and any(p.actions for p in plans.values())
+    if not args.yes:
+        if has_installs and has_config_changes:
+            confirm("Run the listed installations and apply the listed configuration changes? Native installers may also configure shell PATH.")
+        elif has_installs:
+            confirm("Run the listed installations? Native installers may also configure shell PATH.")
+        elif has_config_changes:
+            confirm("Apply the listed configuration changes?")
     with state_lock(home):
         # Recheck under the lock; a different run may have completed since preview.
         state = load_state(home)
         locked = {name: reconcile(ROOT, home, name, deployments[name], state["harnesses"].get(name, {})) for name in names}
         if not args.take_over and {item for p in locked.values() for item in p.takeovers} - takeovers:
             raise EnvError("Configuration ownership changed; preview and confirm again")
+        if not args.yes and not args.install_only and not has_config_changes and any(p.actions for p in locked.values()):
+            raise EnvError("Configuration changed since preview; run again to review and confirm")
         ensure_installed(home, names, deployments)
         if args.install_only:
             print("Harness installation complete; configuration was not applied.")

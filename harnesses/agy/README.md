@@ -5,11 +5,10 @@
 From the repository root:
 
 ```bash
-./scripts/setup.sh --harness agy --dry-run
 ./scripts/setup.sh --harness agy
 ```
 
-Setup installs missing agy, `jq`, and any selected skill dependencies (`tmux` and `pi` when `pi-stage-execute` or `pi-adversarial-review` is selected), applies managed settings, registers selected skill bundles through a native discovery manifest, links `statusline.sh`, composes shared and native instructions, and generates native MCP configuration. It preserves unrelated configuration and requires confirmation before first takeover. The statusline is configured through `statusLine.command`, not just linked.
+`setup.sh` previews the plan and asks for confirmation before making changes (use `--check` for a read-only drift check). Setup installs missing agy, `jq`, and any selected skill dependencies (`tmux` and `pi` when `pi-stage-execute` or `pi-adversarial-review` is selected), applies managed settings, registers selected skill bundles through a native discovery manifest, links `statusline.sh`, composes shared and native instructions, and generates native MCP configuration. It preserves unrelated configuration and requires confirmation before first takeover. The statusline is configured through `statusLine.command`, not just linked.
 
 ## Native locations
 
