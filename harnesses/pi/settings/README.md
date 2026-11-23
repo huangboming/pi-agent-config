@@ -1,6 +1,6 @@
 # Managed Pi Settings
 
-This directory is the version-controlled source for the Pi preferences, keybindings, and non-secret extension configuration applied by [`scripts/setup.sh`](../scripts/setup.sh). You do not need to copy these files manually.
+This directory is the version-controlled source for the Pi preferences, keybindings, and non-secret extension configuration applied by [`scripts/setup.sh`](../../../scripts/setup.sh). You do not need to copy these files manually.
 
 The non-`packages` entries in [`settings.json`](settings.json) are deeply merged into `~/.pi/agent/settings.json`. Unmanaged nested fields are preserved; managed arrays such as `enabledModels` replace their runtime values.
 
@@ -28,7 +28,7 @@ Keep the default model in `enabledModels`; otherwise a new session starts with t
 | `fullscreenWheelScrollLines` | `3` | Scrolls three transcript lines per mouse-wheel event in fullscreen mode. |
 | `terminal.showTerminalProgress` | `true` | Shows a working indicator in the tab bar of terminals that support OSC 9;4. |
 
-`quietStartup` is deliberately not managed. Setup removes any existing value so Pi uses its default startup display.
+`quietStartup` is managed as an explicit removal so Pi uses its default startup display. First removal of an existing value requires takeover confirmation.
 
 ## Tool selection
 
@@ -57,7 +57,7 @@ The `packages` array in `settings.json` declares the third-party packages instal
 - `npm:pi-web-access`
 - `npm:@narumitw/pi-btw`
 
-Versions are deliberately omitted so the packages can track current releases alongside Pi. Setup installs the latest release available each time it runs; between runs, Pi continues using the installed versions. Run `pi update --extensions` to update them without rerunning the full setup. The local checkout is installed separately as a Pi package.
+Versions are deliberately omitted so the packages can track current releases alongside Pi. Setup installs missing packages, but does not proactively update installed ones. Run `pi update --extensions` to explicitly update them. `harnesses/pi/` is registered separately as a local private Pi package; the legacy checkout-root registration is removed after takeover confirmation.
 
 ## Managed extension configuration
 
@@ -72,7 +72,7 @@ Only non-secret shared defaults belong in this directory. Keep credentials and m
 From the repository root, run:
 
 ```bash
-./scripts/setup.sh
+./scripts/setup.sh --harness pi
 ```
 
-Setup preserves unrelated runtime settings, keybindings, and extension configuration while merging the entries managed here. Run `/reload` in Pi afterward.
+Setup preserves unrelated runtime settings, keybindings, and extension configuration while synchronizing the entries managed here. First takeover requires confirmation; subsequently removed managed fields are retracted using local ownership records. Shared skill paths, MCP connection entries, and composed instructions are generated from `../resources.json` and `shared/`, not duplicated in this directory. Native MCP policy is declared in `mcp.json`. Run `/reload` in Pi afterward.

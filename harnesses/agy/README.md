@@ -1,0 +1,28 @@
+# Antigravity CLI (`agy`)
+
+`resources.json` selects shared skills, instruction fragments, and MCP services. `settings/settings.json` declares native CLI preferences; `settings/mcp.json` holds per-service native policies (not connection definitions).
+
+From the repository root:
+
+```bash
+./scripts/setup.sh --harness agy --dry-run
+./scripts/setup.sh --harness agy
+```
+
+Setup installs missing agy and `jq`, applies managed settings, registers selected skill bundles through a native discovery manifest, links `statusline.sh`, and generates native MCP configuration. It preserves unrelated configuration and requires confirmation before first takeover. The statusline is configured through `statusLine.command`, not just linked.
+
+## Native locations
+
+- Preferences: `~/.gemini/antigravity-cli/settings.json`
+- Selected skill references: `~/.gemini/config/skills.json` (`entries` with individual absolute paths, not a whole-library scan)
+- Statusline: `~/.gemini/antigravity-cli/statusline.sh`
+- MCP: `~/.gemini/config/mcp_config.json`
+- Composed instructions: `~/.gemini/config/rules/agent-environment.md` (`trigger: always_on`)
+
+The skills manifest, MCP, and global rules locations are also read by the Antigravity App. CLI settings and the statusline are CLI-specific. Existing unmanaged manifest entries/exclusions and other discovery directories remain unmanaged. Native skills added under this harness's `skills/` directory are also registered; native/shared name collisions are rejected.
+
+MCP credentials are resolved from external references on apply into a 0600 local file. No secret values are saved in the repository or ownership records. Missing credentials disable only that service and produce a manual action. Reapply after adding or rotating credentials. Native sign-in remains manual.
+
+Restart agy after applying; `/skills reload` is sufficient for skill-only changes. Inspect `/mcp` for live connection status. `--check` verifies local configuration, not a live model session or server connection.
+
+References: [settings](https://antigravity.google/docs/settings?tab=cli), [skills](https://antigravity.google/docs/skills?tab=cli), [discovery manifests](https://antigravity.google/docs/customization-discovery?tab=cli), [MCP](https://antigravity.google/docs/mcp?tab=cli), [rules](https://antigravity.google/docs/rules?tab=cli).

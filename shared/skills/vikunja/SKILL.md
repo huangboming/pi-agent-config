@@ -82,49 +82,27 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 1. Update the task's `description` via `tasks_update` (`format: "markdown"`) to mark completed `## DoD` items as `- [x]` and remove any leftover `## Blocked` section.
 2. Move the task into `Delivered` via `task_bucket_update` (which automatically marks `done = true` on the server).
 
-## MCP Tool Usage (`codemode`)
+## MCP Access
 
-Call `mcp__vikunja` tools inside `codemode`:
+Use the connected Vikunja MCP server through the current harness's tool interface. This skill requires Vikunja capabilities, not a particular client, scripting language, or tool-name prefix.
 
-- **Inspect `Work` board buckets and tasks**:
-  ```js
-  await tools.mcp__vikunja__do_action({
-    action: "project_view_buckets_tasks_list",
-    arguments: { project, view, format: "markdown" },
-  });
-  ```
-- **Create or update a task**:
-  ```js
-  await tools.mcp__vikunja__tasks_create({
-    project,
-    title,
-    description,
-    format: "markdown",
-  });
+1. Discover the available Vikunja tools and inspect their input schemas. Match the operations below to the exposed tools; use their actual names rather than guessing a namespaced name.
+2. Use directly exposed operations such as `tasks_create` and `tasks_update` when available. For operations not directly exposed, call `find_action` with the exact `action` name to obtain its full input schema, then invoke `do_action` with that `action` and an `arguments` object matching the returned schema.
+3. Resolve project, view, bucket, task, and label IDs from current server data. Do not assume names are IDs or reuse IDs from a different server. Inspect the current board before moving tasks and respect the WIP limits above.
+4. If the server, a required discovery tool or operation, or authorization is unavailable, report what is missing and ask the user to enable or authorize it. Do not bypass MCP by extracting credentials or inventing a REST fallback.
 
-  await tools.mcp__vikunja__tasks_update({
-    task: taskId,
-    title,
-    description,
-    format: "markdown",
-  });
-  ```
-- **Move a task between Kanban buckets**:
-  ```js
-  await tools.mcp__vikunja__do_action({
-    action: "task_bucket_update",
-    arguments: { project, view, bucket: targetBucketId, task_id: taskId },
-  });
-  ```
-- **Attach or remove the `refined` label on an `Inbox` task**:
-  ```js
-  await tools.mcp__vikunja__do_action({
-    action: "task_labels_create",
-    arguments: { task: taskId, label_id: refinedLabelId },
-  });
+### Operation Reference
 
-  await tools.mcp__vikunja__do_action({
-    action: "task_labels_delete",
-    arguments: { task: taskId, label: refinedLabelId },
-  });
-  ```
+These are service operation names, not client-specific tool names. The exposed input schemas remain authoritative.
+
+| Purpose | Operation | Workflow fields |
+| :--- | :--- | :--- |
+| Inspect board buckets and tasks | `project_view_buckets_tasks_list` | `project`, `view`, `format: "markdown"` |
+| Create a task | `tasks_create` | `project`, `title`, `description`, `format: "markdown"` |
+| Update a task | `tasks_update` | `task`, changed `title` and/or `description`, `format: "markdown"` |
+| Move a task | `task_bucket_update` | `project`, `view`, `bucket` (destination ID), `task_id` |
+| Find or create the `refined` label | `labels_list` / `labels_create` | Use the discovered schema; resolve the label by name before creating it |
+| Attach the label | `task_labels_create` | `task`, `label_id` |
+| Remove the label | `task_labels_delete` | `task`, `label` (not `label_id`) |
+
+Check tool results for errors even when the call itself completes. After a failed or uncertain mutation, reread the affected task and board before retrying; do not blindly replay writes or claim a transition succeeded. Report any partial change that still needs reconciliation.

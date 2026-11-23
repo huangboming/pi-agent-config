@@ -1,0 +1,671 @@
+#!/usr/bin/env python3
+"""Restore the declared macOS user environment; never import runtime configuration."""
+from __future__ import annotations
+
+import argparse
+import copy
+import fcntl
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+
+ROOT = Path(__file__).resolve().parent.parent
+HARNESS_NAMES = ("pi", "agy")
+STATE_PATH = "Library/Application Support/agent-environment/state.json"
+INSTALLERS = {
+    "pi": ("https://pi.dev/install.sh", "sh"),
+    "agy": ("https://antigravity.google/cli/install.sh", "bash"),
+}
+DELETE = object()
+MISSING = object()
+
+
+class EnvError(Exception):
+    pass
+
+
+def read_object(path: Path, *, jsonc=False, allow_empty=False):
+    if not path.exists():
+        return {}
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeError as error:
+        raise EnvError(f"Invalid UTF-8 configuration in {path}") from error
+    if jsonc:
+        # Preserve strings while removing comments and trailing commas.
+        token = r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/'
+        text = re.sub(token, lambda m: m[0] if m[0].startswith('"') else " ", text)
+        text = re.sub(r'("(?:\\.|[^"\\])*\")|,\s*(?=[}\]])',
+                      lambda m: m[1] if m[1] else "", text)
+    if allow_empty and not text.strip():
+        return {}
+    try:
+        result = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise EnvError(f"Invalid JSON in {path} (line {error.lineno}, column {error.colno})") from error
+    if not isinstance(result, dict):
+        raise EnvError(f"Expected a JSON object in {path}")
+    return result
+
+
+def require_object(path: Path):
+    if not path.is_file():
+        raise EnvError(f"Missing declaration: {path}")
+    return read_object(path, jsonc=path.suffix == ".jsonc")
+
+
+def json_text(value):
+    return json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+
+
+def leaves(value, prefix=()):
+    for key, item in value.items():
+        if not isinstance(key, str) or not key:
+            raise EnvError("Configuration keys must be non-empty strings")
+        if isinstance(item, dict):
+            yield from leaves(item, prefix + (key,))
+        else:
+            yield prefix + (key,), item
+
+
+def lookup(value, keys):
+    for key in keys:
+        if not isinstance(value, dict) or key not in value:
+            return MISSING
+        value = value[key]
+    return value
+
+
+def assign(value, keys, item):
+    parent = value
+    for key in keys[:-1]:
+        if not isinstance(parent.get(key), dict):
+            parent[key] = {}
+        parent = parent[key]
+    parent[keys[-1]] = item
+
+
+def discard(value, keys):
+    parent = value
+    parents = []
+    for key in keys[:-1]:
+        if not isinstance(parent.get(key), dict):
+            return
+        parents.append((parent, key))
+        parent = parent[key]
+    parent.pop(keys[-1], None)
+    for parent, key in reversed(parents):
+        if parent[key]:
+            break
+        del parent[key]
+
+
+def member_id(item, base: Path):
+    source = item.get("source", item.get("path")) if isinstance(item, dict) else item
+    if not isinstance(source, str) or not source or "\n" in source:
+        raise EnvError("Resource arrays must contain paths or package sources")
+    discovery_path = isinstance(item, dict) and "path" in item and "source" not in item
+    if discovery_path and source.startswith("~/"):
+        raise EnvError("agy discovery paths do not expand ~; use an absolute or relative path")
+    if discovery_path or source.startswith(("/", "./", "../", "~/")):
+        path = Path(source).expanduser()
+        return str((base / path).resolve())
+    return source
+
+
+def target_path(home: Path, relative: str):
+    path = Path(relative)
+    if path.is_absolute() or not path.parts or ".." in path.parts:
+        raise EnvError("Invalid target in management state")
+    target = home / path
+    for parent in target.parents:
+        if parent == home:
+            break
+        if parent.is_symlink():
+            raise EnvError(f"Refusing symlinked parent directory: {parent}")
+    return target
+
+
+def atomic_write(path: Path, content: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.lexists(temporary):
+            os.unlink(temporary)
+
+
+@contextmanager
+def state_lock(home):
+    path = target_path(home, STATE_PATH).with_suffix(".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise EnvError("Management lock must not be a symlink")
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, "w") as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise EnvError("Another environment application is running") from error
+        yield
+
+
+@dataclass
+class Deployment:
+    fields: dict = field(default_factory=dict)
+    lists: dict = field(default_factory=dict)
+    files: dict = field(default_factory=dict)
+    links: dict = field(default_factory=dict)
+    manual: list = field(default_factory=list)
+    dependencies: set = field(default_factory=set)
+
+    def merge_json(self, target, value):
+        self.fields.setdefault(target, {}).update(leaves(value))
+
+
+@dataclass
+class Plan:
+    writes: dict = field(default_factory=dict)
+    links: dict = field(default_factory=dict)
+    removals: set = field(default_factory=set)
+    actions: list = field(default_factory=list)
+    takeovers: set = field(default_factory=set)
+    record: dict = field(default_factory=lambda: {"json": {}, "files": [], "links": []})
+
+
+def selections(root, harness):
+    selected = require_object(root / "harnesses" / harness / "resources.json")
+    if set(selected) != {"skills", "mcp", "instructions"}:
+        raise EnvError(f"{harness}: resources.json must declare skills, mcp, instructions")
+    for kind, names in selected.items():
+        if not isinstance(names, list) or any(
+            not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name)
+            for name in names
+        ) or len(names) != len(set(names)):
+            raise EnvError(f"{harness}: invalid or duplicate {kind} selection")
+        for name in names:
+            suffix = {"skills": f"{name}/SKILL.md", "mcp": f"{name}.json", "instructions": f"{name}.md"}[kind]
+            source = root / "shared" / kind / suffix
+            if not source.is_file() or not source.resolve().is_relative_to(root / "shared" / kind):
+                raise EnvError(f"{harness}: missing or external shared resource {kind}/{name}")
+    return selected
+
+
+def keychain_value(service, *, reveal):
+    command = ["security", "find-generic-password", "-s", service]
+    if reveal:
+        command.append("-w")
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode:
+        return None
+    return result.stdout.rstrip("\r\n") if reveal else True
+
+
+def render_mcp(root, home, harness, names, deployment, *, materialize):
+    policies = require_object(root / "harnesses" / harness / "settings/mcp.json")
+    target = ".pi/agent/mcp.json" if harness == "pi" else ".gemini/config/mcp_config.json"
+    path = target_path(home, target)
+    if path.is_symlink():
+        raise EnvError(f"MCP configuration must be a regular file: {path}")
+    existing = read_object(path, allow_empty=True)
+    for name in names:
+        server = require_object(root / "shared/mcp" / f"{name}.json")
+        if bool(server.get("url")) == bool(server.get("command")):
+            raise EnvError(f"{name}: exactly one of url or command is required")
+        if set(server) - {"url", "command", "args", "env", "cwd", "headers", "oauth"}:
+            raise EnvError(f"{name}: keep harness-specific MCP options in its native policy")
+        if "url" in server and not isinstance(server["url"], str):
+            raise EnvError(f"{name}: url must be a string")
+        if "command" in server and not isinstance(server["command"], str):
+            raise EnvError(f"{name}: command must be a string")
+        policy = policies.get(name, {})
+        allowed_policy = ({"exposure", "toolExposure", "timeout", "enabled", "description"} if harness == "pi" else
+                          {"disabled", "enabledTools", "disabledTools", "tools", "timeoutSeconds", "authProviderType"})
+        if not isinstance(policy, dict) or set(policy) - allowed_policy:
+            raise EnvError(f"{harness}/{name}: invalid native MCP policy or duplicated connection fields")
+        headers = server.get("headers", {})
+        if not isinstance(headers, dict):
+            raise EnvError(f"{name}: headers must be an object")
+        missing = False
+        for header, reference in headers.items():
+            if isinstance(reference, str):
+                continue
+            if not isinstance(reference, dict) or set(reference) - {"keychain", "env", "prefix"}:
+                raise EnvError(f"{name}: invalid credential reference")
+            if ("keychain" in reference) == ("env" in reference):
+                raise EnvError(f"{name}: reference must select keychain or env")
+            prefix = reference.get("prefix", "")
+            key = reference.get("keychain", reference.get("env"))
+            if not isinstance(prefix, str) or not isinstance(key, str) or not key:
+                raise EnvError(f"{name}: invalid credential reference")
+            if "keychain" in reference:
+                value = keychain_value(key, reveal=materialize and harness == "agy")
+                dynamic = f"!printf %s {shlex.quote(prefix)}; security find-generic-password -s {shlex.quote(key)} -w"
+                instruction = f"Add the credential to macOS Keychain service {key!r}, then reapply."
+            else:
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                    raise EnvError(f"{name}: invalid environment variable name")
+                value = os.environ.get(key)
+                dynamic = prefix + "${" + key + "}"
+                instruction = f"Set {key} in the harness environment, then reapply."
+            if not value:
+                missing = True
+                deployment.manual.append(f"{harness}/{name}: {instruction}")
+                headers[header] = dynamic if harness == "pi" else ""
+            elif harness == "pi":
+                headers[header] = dynamic
+            elif materialize:
+                headers[header] = prefix + value
+            else:
+                # Preview/check never retrieves a Keychain secret. Compare the rest of the entry.
+                current = lookup(existing, ("mcpServers", name, "headers", header))
+                headers[header] = current if isinstance(current, str) and current.startswith(prefix) else prefix + "<resolved on apply>"
+        if harness == "agy" and "url" in server:
+            server["serverUrl"] = server.pop("url")
+        server.update(policy)
+        if missing:
+            server["enabled" if harness == "pi" else "disabled"] = False if harness == "pi" else True
+        deployment.fields.setdefault(target, {})[("mcpServers", name)] = server
+
+
+def deployment_for(root, home, harness, *, materialize=False):
+    selected = selections(root, harness)
+    native = root / "harnesses" / harness
+    deployment = Deployment()
+    instructions = "\n\n".join((root / "shared/instructions" / f"{name}.md").read_text().strip()
+                                 for name in selected["instructions"])
+    if instructions:
+        if harness == "pi":
+            deployment.files[".pi/agent/APPEND_SYSTEM.md"] = instructions + "\n"
+        else:
+            deployment.files[".gemini/config/rules/agent-environment.md"] = "---\ntrigger: always_on\n---\n\n" + instructions + "\n"
+    settings = require_object(native / "settings/settings.json")
+    agy_skills = []
+    for skill in sorted((native / "skills").glob("*/SKILL.md")):
+        if skill.parent.name in selected["skills"]:
+            raise EnvError(f"{harness}: native and shared skill names collide: {skill.parent.name}")
+        if harness == "agy":
+            agy_skills.append({"path": str(skill.parent)})
+    for name in selected["skills"]:
+        skill = root / "shared/skills" / name
+        content = (skill / "SKILL.md").read_text()
+        if not re.search(rf"^name: {re.escape(name)}\s*$", content, re.MULTILINE):
+            raise EnvError(f"Skill name must match its resource ID: {name}")
+        if harness == "agy":
+            agy_skills.append({"path": str(skill)})
+    if harness == "pi":
+        package = require_object(native / "package.json")
+        if package.get("private") is not True or "pi" not in package:
+            raise EnvError("Pi package must remain private and declare its resources")
+        if "skills" in settings:
+            raise EnvError("Pi shared skill paths are generated from resources.json")
+        packages = settings.pop("packages", None)
+        if not isinstance(packages, list) or any(not isinstance(p, str) or not p for p in packages):
+            raise EnvError("Pi packages must be non-empty source strings")
+        target = ".pi/agent/settings.json"
+        deployment.merge_json(target, settings)
+        deployment.fields[target][("quietStartup",)] = DELETE
+        deployment.lists[target] = {
+            "packages": packages + [str(native)],
+            "skills": [str(root / "shared/skills" / name) for name in selected["skills"]],
+        }
+        deployment.merge_json(".pi/agent/keybindings.json", require_object(native / "settings/keybindings.json"))
+        deployment.merge_json(".pi/agent/web-search.json", require_object(native / "settings/extensions/web-search.json"))
+        magic_target = ".config/cortexkit/magic-context.jsonc"
+        deployment.merge_json(magic_target, require_object(native / "settings/extensions/magic-context.jsonc"))
+        deployment.fields[magic_target][("sidekick",)] = DELETE
+    else:
+        deployment.merge_json(".gemini/antigravity-cli/settings.json", settings)
+        deployment.lists[".gemini/config/skills.json"] = {"entries": agy_skills}
+        deployment.links[".gemini/antigravity-cli/statusline.sh"] = str(native / "statusline.sh")
+        deployment.dependencies.add("jq")
+    if "delegate-to-pi" in selected["skills"]:
+        deployment.dependencies.add("tmux")
+        if harness != "pi":
+            deployment.dependencies.add("pi")
+    render_mcp(root, home, harness, selected["mcp"], deployment, materialize=materialize)
+    return deployment
+
+
+def load_state(home):
+    path = target_path(home, STATE_PATH)
+    if path.is_symlink():
+        raise EnvError("Management state must not be a symlink")
+    if not path.exists():
+        return {"version": 1, "harnesses": {}}
+    state = read_object(path)
+    if state.get("version") != 1 or not isinstance(state.get("harnesses"), dict):
+        raise EnvError("Unknown management state format; restore it or confirm takeover again")
+    for harness, record in state["harnesses"].items():
+        if harness not in HARNESS_NAMES or not isinstance(record, dict):
+            raise EnvError("Invalid harness in management state")
+        for category in ("json", "files", "links"):
+            if not isinstance(record.get(category), dict if category == "json" else list):
+                raise EnvError("Invalid management state record")
+            for relative in record[category]:
+                if not isinstance(relative, str):
+                    raise EnvError("Invalid management state path")
+                target_path(home, relative)
+        for entry in record["json"].values():
+            if not isinstance(entry, dict) or not isinstance(entry.get("fields"), list) or not isinstance(entry.get("lists"), dict):
+                raise EnvError("Invalid managed JSON record")
+            for keys in entry["fields"]:
+                if not isinstance(keys, list) or not keys or any(not isinstance(k, str) or not k for k in keys):
+                    raise EnvError("Invalid managed field path")
+            for name, members in entry["lists"].items():
+                if not isinstance(name, str) or not isinstance(members, list) or any(not isinstance(m, str) for m in members):
+                    raise EnvError("Invalid managed array record")
+    return state
+
+
+def reconcile(root, home, harness, deployment, old):
+    plan = Plan()
+    previous_json = old.get("json", {})
+    targets = set(previous_json) | set(deployment.fields) | set(deployment.lists)
+    for relative in sorted(targets):
+        path = target_path(home, relative)
+        if path.is_symlink():
+            raise EnvError(f"JSON configuration must be a regular file: {path}")
+        current = read_object(path, jsonc=path.suffix == ".jsonc", allow_empty=True)
+        updated = copy.deepcopy(current)
+        previous = previous_json.get(relative, {})
+        owned = {tuple(keys) for keys in previous.get("fields", [])}
+        desired = deployment.fields.get(relative, {})
+        lists = deployment.lists.get(relative, {})
+        for keys in owned - set(desired):
+            discard(updated, keys)
+        for keys, value in desired.items():
+            observed = lookup(current, keys)
+            for size in range(1, len(keys)):
+                ancestor = lookup(current, keys[:size])
+                if ancestor is not MISSING and not isinstance(ancestor, dict):
+                    if keys[:size] not in owned:
+                        plan.takeovers.add(f"{relative}: {'.'.join(keys[:size])}")
+                    break
+            if observed is not MISSING and keys not in owned:
+                plan.takeovers.add(f"{relative}: {'.'.join(keys)}")
+            if value is DELETE:
+                discard(updated, keys)
+            else:
+                assign(updated, keys, value)
+        owned_lists = previous.get("lists", {})
+        recorded_lists = {}
+        for name in sorted(set(owned_lists) | set(lists)):
+            members = current.get(name, [])
+            if not isinstance(members, list):
+                raise EnvError(f"{relative}: {name} must be an array")
+            before = {member_id(item, path.parent) for item in members}
+            desired_members = lists.get(name, [])
+            wanted = {member_id(item, path.parent): item for item in desired_members}
+            if len(wanted) != len(desired_members):
+                raise EnvError(f"{harness}: duplicate {name} declaration")
+            previously_owned = set(owned_lists.get(name, []))
+            legacy = set()
+            if harness == "pi" and name == "packages":
+                legacy = {key for key in before if key == str(root) or re.fullmatch(
+                    r"(?:git:)?(?:https://github\.com/|github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                    r"huangboming/pi-agent-config(?:\.git)?(?:@[^\s]+)?", key)}
+            for key in (set(wanted) | legacy) & before - previously_owned:
+                plan.takeovers.add(f"{relative}: {name}[{key}]")
+            kept = [item for item in members
+                    if member_id(item, path.parent) not in previously_owned | set(wanted) | legacy]
+            existing_by_id = {member_id(item, path.parent): item for item in members}
+            kept.extend(existing_by_id.get(key, item) for key, item in wanted.items())
+            if kept or name in current:
+                updated[name] = kept
+            if name in lists:
+                recorded_lists[name] = list(wanted)
+        changed = [".".join(keys) for keys in sorted(set(owned) | set(desired))
+                   if lookup(current, keys) != lookup(updated, keys)]
+        changed.extend(name for name in set(owned_lists) | set(lists) if current.get(name, MISSING) != updated.get(name, MISSING))
+        tighten_mode = path.exists() and path.stat().st_mode & 0o077
+        if updated != current or tighten_mode:
+            plan.writes[relative] = json_text(updated)
+            if tighten_mode:
+                changed.append("permissions -> 0600")
+            plan.actions.append(f"UPDATE {relative}: {', '.join(changed)} (values not displayed)")
+        if desired or lists:
+            plan.record["json"][relative] = {"fields": [list(keys) for keys in sorted(desired)], "lists": recorded_lists}
+    for category in ("files", "links"):
+        desired = getattr(deployment, category)
+        previous = set(old.get(category, []))
+        for relative in sorted(previous | set(desired)):
+            path = target_path(home, relative)
+            exists = os.path.lexists(path)
+            if exists and path.is_dir() and not path.is_symlink():
+                raise EnvError(f"Refusing to replace or delete a real directory; relocate it first: {path}")
+            if relative not in desired:
+                if exists:
+                    plan.removals.add(relative)
+                    plan.actions.append(f"REMOVE {relative}")
+                continue
+            if exists and relative not in previous:
+                plan.takeovers.add(relative)
+            value = desired[relative]
+            matches = (path.is_symlink() and os.readlink(path) == value) if category == "links" else (
+                path.is_file() and not path.is_symlink() and path.read_bytes() == value.encode("utf-8") and not path.stat().st_mode & 0o077)
+            if not matches:
+                if category == "links":
+                    plan.links[relative] = value
+                else:
+                    plan.writes[relative] = value
+                plan.actions.append(f"{'LINK' if category == 'links' else 'WRITE'} {relative}")
+            plan.record[category].append(relative)
+    return plan
+
+
+def executable(name, home):
+    found = shutil.which(name)
+    if found:
+        return found
+    candidates = [home / ".pi/agent/bin" / name, home / ".local/bin" / name,
+                  Path("/opt/homebrew/bin") / name, Path("/usr/local/bin") / name]
+    return next((str(p) for p in candidates if p.is_file() and os.access(p, os.X_OK)), None)
+
+
+def run_command(args, home, *, capture=False):
+    env = dict(os.environ, HOME=str(home), NO_COLOR="1", FORCE_COLOR="0")
+    # Never grant trust to project configuration or install a package project-locally.
+    result = subprocess.run(args, cwd=home, env=env, text=True,
+                            stdout=subprocess.PIPE if capture else None,
+                            stderr=subprocess.PIPE if capture else None)
+    if result.returncode:
+        raise EnvError(f"Command failed: {shlex.join(args)} (exit {result.returncode})")
+    return result.stdout if capture else None
+
+
+def missing_packages(root, home):
+    settings = require_object(root / "harnesses/pi/settings/settings.json")
+    sources = settings["packages"] + [str(root / "harnesses/pi")]
+    pi = executable("pi", home)
+    if not pi:
+        return sources
+    listing = run_command([pi, "list", "--no-approve"], home, capture=True).splitlines()
+    installed = set()
+    for index, line in enumerate(listing):
+        source = line.strip().removesuffix(" (filtered)")
+        if source in sources and index + 1 < len(listing):
+            candidate = listing[index + 1]
+            if candidate.startswith("    ") and Path(candidate.strip()).exists():
+                installed.add(source)
+    return [source for source in sources if source not in installed]
+
+
+def installer(url, shell, home):
+    with tempfile.TemporaryDirectory(prefix="agent-installer-") as directory:
+        path = Path(directory) / "install.sh"
+        run_command(["curl", "-fsSL", url, "-o", str(path)], home)
+        # Piped stdout prevents the Pi installer from launching a model session.
+        process = subprocess.Popen([shell, str(path)], cwd=home, env=dict(os.environ, HOME=str(home)),
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in process.stdout:
+            print(line, end="", flush=True)
+        if process.wait():
+            raise EnvError(f"Installer failed: {url}")
+
+
+def ensure_installed(home, names, deployments):
+    needed = set(names)
+    for deployment in deployments.values():
+        needed.update(deployment.dependencies)
+    formulas = sorted(name for name in needed - set(HARNESS_NAMES) if not executable(name, home))
+    if formulas:
+        brew = executable("brew", home)
+        if not brew:
+            installer("https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh", "/bin/bash", home)
+            brew = executable("brew", home)
+        if not brew:
+            raise EnvError("Homebrew is unavailable; install the listed dependencies and retry")
+        run_command([brew, "install", *formulas], home)
+        for name in formulas:
+            if not executable(name, home):
+                raise EnvError(f"Dependency {name} is still unavailable after installation")
+    for name in HARNESS_NAMES:
+        if name in needed and not executable(name, home):
+            installer(*INSTALLERS[name], home)
+        if name in needed:
+            binary = executable(name, home)
+            if not binary:
+                raise EnvError(f"{name} was not installed on PATH or in its native user directory")
+            run_command([binary, "--version"], home, capture=True)
+
+
+def show_plan(names, deployments, plans, home, packages):
+    for name in names:
+        print(f"[{name}]")
+        if not executable(name, home):
+            print(f"  INSTALL {name}: {INSTALLERS[name][0]}")
+        for dependency in sorted(deployments[name].dependencies):
+            if not executable(dependency, home):
+                print(f"  INSTALL dependency: {dependency}")
+        for action in plans[name].actions:
+            print(f"  {action}")
+        for takeover in sorted(plans[name].takeovers):
+            print(f"  CONFIRM first takeover: {takeover}")
+        if not plans[name].actions and not plans[name].takeovers:
+            print("  Configuration matches the declaration.")
+    for source in packages:
+        print(f"  INSTALL Pi package: {source}")
+    if any(not executable(dep, home) for d in deployments.values() for dep in d.dependencies if dep not in HARNESS_NAMES) and not executable("brew", home):
+        print("  INSTALL Homebrew for missing tool dependencies (may request macOS authorization).")
+
+
+def confirm(message):
+    if not sys.stdin.isatty():
+        raise EnvError(message + " Noninteractive: explicitly pass --take-over or --yes as applicable.")
+    if input(message + " [y/N] ").strip().lower() not in ("y", "yes"):
+        raise EnvError("Cancelled; no configuration was changed")
+
+
+def apply_plan(home, plan):
+    for relative in sorted(plan.removals):
+        target_path(home, relative).unlink()
+    for relative, content in plan.writes.items():
+        atomic_write(target_path(home, relative), content)
+    for relative, source in plan.links.items():
+        path = target_path(home, relative)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=f".{path.name}.", dir=path.parent) as directory:
+            temporary = Path(directory) / "link"
+            temporary.symlink_to(source)
+            os.replace(temporary, path)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--harness", choices=(*HARNESS_NAMES, "all"), default="all")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="preview without installing or writing")
+    mode.add_argument("--check", action="store_true", help="check local configuration, dependencies and credential references")
+    mode.add_argument("--install-only", action="store_true", help="install missing harnesses/dependencies without applying configuration")
+    parser.add_argument("--yes", action="store_true", help="approve listed installations, not configuration takeover")
+    parser.add_argument("--take-over", action="store_true", help="explicitly approve first takeover of the listed existing items")
+    args = parser.parse_args(argv)
+    if sys.version_info < (3, 9):
+        raise EnvError("Python 3.9+ is required")
+    if platform.system() != "Darwin":
+        raise EnvError("Only macOS is supported")
+    home = Path.home().resolve()
+    names = list(HARNESS_NAMES) if args.harness == "all" else [args.harness]
+    if "pi" in names and os.environ.get("PI_CODING_AGENT_DIR") and Path(os.environ["PI_CODING_AGENT_DIR"]).expanduser().resolve() != home / ".pi/agent":
+        raise EnvError("This source manages ~/.pi/agent; unset PI_CODING_AGENT_DIR before applying")
+    deployments = {name: deployment_for(ROOT, home, name) for name in names}
+    state = load_state(home)
+    plans = {name: reconcile(ROOT, home, name, deployments[name], state["harnesses"].get(name, {})) for name in names}
+    packages = missing_packages(ROOT, home) if "pi" in names and not args.install_only else []
+    show_plan(names, deployments, plans, home, packages)
+    manual = sorted({item for d in deployments.values() for item in d.manual})
+    if args.dry_run or args.check:
+        for item in manual:
+            print(f"MANUAL {item}")
+        if args.check:
+            needs_work = bool(packages or manual or any(p.actions or p.takeovers for p in plans.values()))
+            needs_work |= any(not executable(name, home) for name in names)
+            needs_work |= any(not executable(dep, home) for d in deployments.values() for dep in d.dependencies)
+            if not needs_work:
+                print("Configuration ready. Model login and live MCP connections are NOT verified.")
+            return 1 if needs_work else 0
+        return 0
+    takeovers = {item for p in plans.values() for item in p.takeovers}
+    if takeovers and not args.take_over and not args.install_only:
+        confirm("Take over the listed existing configuration items?")
+    required = set(names) | {dep for d in deployments.values() for dep in d.dependencies}
+    if (packages or any(not executable(name, home) for name in required)) and not args.yes:
+        confirm("Run the listed installations? Native installers may also configure shell PATH.")
+    with state_lock(home):
+        # Recheck under the lock; a different run may have completed since preview.
+        state = load_state(home)
+        locked = {name: reconcile(ROOT, home, name, deployments[name], state["harnesses"].get(name, {})) for name in names}
+        if not args.take_over and {item for p in locked.values() for item in p.takeovers} - takeovers:
+            raise EnvError("Configuration ownership changed; preview and confirm again")
+        ensure_installed(home, names, deployments)
+        if args.install_only:
+            print("Harness installation complete; configuration was not applied.")
+            return 0
+        if "pi" in names:
+            for source in missing_packages(ROOT, home):
+                run_command([executable("pi", home), "install", source, "--no-approve"], home)
+        for name in names:
+            deployment = deployment_for(ROOT, home, name, materialize=True)
+            plan = reconcile(ROOT, home, name, deployment, state["harnesses"].get(name, {}))
+            new_takeovers = plan.takeovers - takeovers
+            # Native pi install adds only the package declarations we just requested.
+            new_takeovers = {item for item in new_takeovers if not any(
+                item == f".pi/agent/settings.json: packages[{source}]" for source in packages)}
+            if new_takeovers and not args.take_over:
+                raise EnvError("Configuration changed during installation; preview and confirm again")
+            apply_plan(home, plan)
+            state["harnesses"][name] = plan.record
+            atomic_write(target_path(home, STATE_PATH), json_text(state))
+    print("Configuration applied. Credentials and sessions were not migrated.")
+    for name in names:
+        print("Pi: run /reload, then /login if needed; verify MCP with pi mcp list." if name == "pi" else
+              "agy: restart (or /skills reload for skills), sign in if needed; inspect /mcp.")
+    for item in sorted({item for name in names for item in deployment_for(ROOT, home, name).manual}):
+        print(f"MANUAL {item}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (EnvError, OSError, KeyboardInterrupt) as error:
+        print(f"setup: {error}", file=sys.stderr)
+        sys.exit(1)

@@ -1,29 +1,32 @@
 # AGENTS.md
 
-This repository is the canonical source for the user's Pi instructions, package resources, managed third-party package sources, and optional agy integrations. Keep this file specific to those resources; general engineering guidance belongs in `APPEND_SYSTEM.md`.
+This repository is the canonical source for the user's macOS agent environment: user-level Pi and Antigravity CLI (`agy`) configuration, shared resources, and installation/restoration tooling. Project-level configuration is out of scope. General engineering guidance belongs in `shared/instructions/engineering.md`.
 
-## Runtime
+## Layout and runtime
 
-- Pi loads `prompts/`, `skills/`, `extensions/`, and `themes/` through `package.json`.
-- `settings/settings.json` declares third-party Pi packages and managed user preferences; `settings/keybindings.json` declares managed shortcuts; `settings/extensions/` contains managed non-secret extension configuration.
-- `scripts/setup.sh` installs the packages and this checkout, then merges managed preferences, shortcuts, and non-secret extension configuration into the runtime files without replacing unrelated entries.
-- The setup script safely links `APPEND_SYSTEM.md` into `~/.pi/agent` and never replaces a different existing path.
-- `integrations/agy/` is optional and is not installed by the main setup.
+- `shared/` contains reusable instructions, complete skill directories, and MCP service definitions. Each harness explicitly selects shared resources in `harnesses/<name>/resources.json`; do not enable the entire library through a common auto-discovery directory.
+- `harnesses/pi/` is the private Pi package. Its manifest loads only Pi-native resources. Selected shared skills are referenced through generated runtime settings, not duplicated in Pi's auto-discovered user directories.
+- `harnesses/pi/settings/` declares managed preferences, shortcuts, non-secret extension configuration, third-party package sources, and native MCP policy. Keep its README synchronized.
+- `harnesses/agy/` contains agy's native settings, MCP policy, and statusline. Its native skills manifest, MCP, and global rules locations are also read by the Antigravity App; the App itself is not managed here.
+- `scripts/setup.sh` is the public restoration entry point. `scripts/agent_env.py` implements preview, apply, check, and installation using Python 3.9+ standard libraries.
+- The repository is the sole configuration source. Apply overwrites managed items and retracts removed selections; unmanaged fields and entries are preserved. First takeover of an existing item requires explicit confirmation, separately from installation approval.
+- Ownership records live outside the checkout under `~/Library/Application Support/agent-environment/`. They contain only target/field/membership identities, never configuration values or credentials. Lost records require first takeover again, not inferred cleanup.
 
 ## Rules
 
 - Never commit credentials, OAuth or account data, sessions, model stores, trust decisions, caches, generated dependencies, unmanaged runtime settings, or absolute local paths.
-- Runtime state belongs under `~/.pi/agent`; only intentionally managed preferences, shortcuts, and non-secret extension configuration belong in the repository, and package resources must not be duplicated in Pi's auto-discovered user directories.
-- Keep the npm package private. Changing a Git remote requires explicit authorization.
-- Keep third-party Pi packages out of npm dependencies; declare them without versions in `settings/settings.json` so Pi can track current releases.
-- Keep `settings/README.md` synchronized with managed preferences, keybindings, extension configuration, and package sources.
+- Runtime data and generated configuration belong in the harness's native user directories, not the repository. Credentials are supplied manually through native login or external references; restoration never migrates login sessions.
+- Keep the Pi npm package private. Changing a Git remote requires explicit authorization.
+- Keep third-party Pi packages out of npm dependencies; declare them without versions in `harnesses/pi/settings/settings.json`. Applying configuration installs missing software but does not proactively update existing installations.
+- Keep shared definitions separate from harness-native policy. Do not invent a cross-harness configuration language or translate skill tool calls automatically.
 - Use prompts for short invoked templates, skills for reusable workflows, and extensions only for runtime behavior.
 - Preserve public command names and resource paths unless the task includes a migration.
-- After changing a loaded resource, tell the user to run `/reload`.
+- Do not test restoration against the real HOME, read real credentials, or run installers without explicit authorization. Use isolated HOME and mocked native executables.
+- After changing loaded resources, tell the user to run `/reload` in Pi; for agy, restart or use `/skills reload` for skill-only changes.
 
 ## Verification
 
-- Run `git diff --check` and inspect the complete diff.
-- Validate changed manifests; test setup changes and settings/keybinding merges with a mock `pi` and isolated `HOME`.
-- For wiring changes, verify `pi list`; for extension changes, run the smallest behavioral or load check.
+- Run `git diff --check` and inspect the complete diff, including new files and moves.
+- Run `make test` for restoration changes; tests exercise a temporary checkout and isolated HOME with mock native commands.
+- Validate changed manifests. For Pi wiring changes, verify `pi list --no-approve` in an isolated HOME; for extension changes, run the smallest behavioral or load check.
 - Before committing, confirm no sensitive or generated files are tracked.

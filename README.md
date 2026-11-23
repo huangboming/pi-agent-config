@@ -1,50 +1,113 @@
-# Pi Agent Config
+# Personal Agent Environment
 
-An opinionated, version-controlled [Pi](https://pi.dev) setup for a compact TUI, reusable workflows, and Codex account management.
+The configuration source for my **macOS, user-level** agent environment: [Pi](https://pi.dev) and [Antigravity CLI (`agy`)](https://antigravity.google/docs/getting-started?tab=cli).
 
-## What is included
+This repository installs missing harnesses, applies personal configuration, and restores explicitly selected shared capabilities. It does not manage project configuration, login sessions, or the rest of a development machine.
 
-- Custom extensions, skills, prompts, and Precision Cockpit themes
-- [Managed Pi settings, packages, and fullscreen shortcuts](settings/README.md)
-- Global agent instructions in `APPEND_SYSTEM.md`
-- An optional [agy status line](integrations/agy/README.md)
+## Layout
 
-## Quick start
+```text
+shared/
+  instructions/          # Common collaboration and engineering guidance
+  skills/                # Complete reusable skill bundles
+  mcp/                   # Connection definitions and credential references
+harnesses/
+  pi/                    # Private Pi package, native settings and resources
+  agy/                   # Native agy settings and quota statusline
+scripts/                 # Preview, installation, application and checks
+```
 
-Requirements: Git, Make, curl, and Node.js.
+Each `harnesses/<name>/resources.json` explicitly selects shared skills, MCP servers, and instruction fragments. Unselected resources are not loaded. Harness-specific resources remain native; sharing does not imply identical tool interfaces.
+
+## Restore a machine
+
+Prerequisites: macOS, Git, and **Python 3.9+** (available with Xcode Command Line Tools or a separate Python installation). Install the Command Line Tools with `xcode-select --install` if needed, then clone:
 
 ```bash
 git clone https://github.com/huangboming/pi-agent-config.git
 cd pi-agent-config
-make install  # Skip if Pi is already installed
-make setup
+./scripts/setup.sh --dry-run
+./scripts/setup.sh
 ```
 
-Run `/reload` in an open Pi session after setup.
+The default selects both harnesses. To restore only one:
 
-## Commands
+```bash
+./scripts/setup.sh --harness pi --dry-run
+./scripts/setup.sh --harness pi
+./scripts/setup.sh --harness agy
+```
+
+Installation uses the official [Pi](https://pi.dev/install.sh) and [agy](https://antigravity.google/cli/install.sh) installers. Missing `tmux` (the selected Pi delegation skill) and `jq` (agy statusline) are installed through Homebrew; if needed, setup offers the official Homebrew installer. Native installers may request macOS authorization, install Node.js for Pi, and configure shell PATH. Start a new terminal afterward and complete any PATH instructions printed by the installer. Unattended Pi installation requires a supported Node.js/npm already available if its native installer cannot open a terminal.
+
+**Preview does not install or write configuration and never retrieves Keychain secret values.** It may inspect credential availability and run `pi list --no-approve` to identify missing packages. Config values are not printed.
+
+### Confirmation and ownership
+
+Installation approval and configuration takeover are separate:
+
+- `--yes` approves the listed installations; it does **not** approve takeover.
+- Existing items require interactive confirmation before first takeover, even when their value already matches the repository.
+- `--take-over` explicitly approves first takeover of the listed items. Preview first before using it unattended.
+- Subsequent applications overwrite managed fields/entries, preserve unmanaged content, and retract previously managed deployments removed from the declarations.
+- Mixed JSON files are managed by field or entry. Package/skill arrays preserve unmanaged members. A selected MCP server entry is managed as a whole.
+- Empty native MCP files are treated as unconfigured. Malformed nonempty JSON is rejected with line/column diagnostics without printing values; repository declarations and ownership records must not be empty.
+- Real directory collisions and symlinked JSON files/parent directories are refused rather than recursively deleted or followed. Relocate such existing resources manually before applying.
+
+Ownership records live in `~/Library/Application Support/agent-environment/state.json`, outside Git, and contain no configuration values. If they are lost, existing configuration requires takeover again; cleanup is never guessed. Failed application is reported, not marked as a successful restoration. Already completed harnesses remain recorded; retry after correcting the failure.
+
+### Commands
 
 | Command | Purpose |
 | --- | --- |
-| `make install` | Install Pi using the official `pi.dev` installer. |
-| `make setup` | Install the managed packages, register this checkout, and apply the managed configuration. |
-| `make update` | Update Pi and all installed Pi packages. |
+| `make plan` | Preview both harnesses without modifying the environment. |
+| `make install` | Install missing harnesses and their declared tool dependencies only. |
+| `make setup` | Install missing software and synchronize managed configuration. |
+| `make check` | Read-only local configuration, installation, and credential-reference checks. |
+| `make update` | Explicitly update Pi/packages and agy using their native commands. |
+| `make test` | Run isolated restoration tests; no real credentials or network installation. |
 
-`make setup` is safe to rerun after changing this repository. It:
+Use `HARNESS=pi` or `HARNESS=agy` to select one harness, and `ARGS='--yes --take-over'` to pass setup options. `--dry-run`, `--check`, and `--install-only` are mutually exclusive. Applying configuration does not proactively update installed harnesses or Pi packages. New installations follow current stable sources, not historical version locks. Removing a selection does not uninstall shared dependencies or delete login/session data.
 
-- installs the unversioned third-party package sources from `settings/settings.json`;
-- installs this checkout as a local Pi package;
-- merges managed settings, keybindings, and non-secret extension configuration into their runtime locations without replacing unrelated entries;
-- links `APPEND_SYSTEM.md` into `~/.pi/agent` and refuses to overwrite a different existing path.
+## Shared resources
 
-To install only the extensions, skills, prompts, and themes—without the personal settings or third-party packages—run:
+A selection file contains three ordered, explicit lists:
 
-```bash
-pi install git:github.com/huangboming/pi-agent-config
+```json
+{
+  "skills": ["commit", "grill-me"],
+  "mcp": ["vikunja"],
+  "instructions": ["engineering"]
+}
 ```
 
-## Security
+- Skills use `shared/skills/<name>/SKILL.md` and include their supporting files. Pi references only selected directories through runtime settings; agy references only selected bundles in its native `~/.gemini/config/skills.json` discovery manifest. Neither loads the entire shared library. Native agy skills under `harnesses/agy/skills/` are also registered there.
+- Instructions use `shared/instructions/<name>.md` and compose in listed order. Pi receives `APPEND_SYSTEM.md`; agy receives a named, always-on global rule without replacing unrelated global instructions.
+- MCP definitions use `shared/mcp/<name>.json`: common `url` or `command` connection fields. Native policy belongs in each harness's `settings/mcp.json`, keyed by server name. It must not duplicate shared connection fields.
+- Missing/invalid resource references fail before configuration application. This is not a tool-call translator: the shared Vikunja skill describes MCP operations and schema discovery independently of the client, and is selected by both Pi and agy. `delegate-to-pi` is selected only by Pi initially; selecting it elsewhere also requires a Pi executor.
 
-Pi packages can execute code, so review package sources before installing them. Credentials, account data, and runtime state stay outside this repository; see the [`gpt-codex` documentation](extensions/gpt-codex/README.md) for its storage behavior.
+### Credentials and readiness
+
+Secrets never belong in Git. Shared MCP headers can use a reference instead of a secret:
+
+```json
+{
+  "Authorization": {"keychain": "vikunja-mcp", "prefix": "Bearer "}
+}
+```
+
+An `env` reference (environment variable name) is also supported. Add the Vikunja generic-password credential through Keychain Access with service `vikunja-mcp`, or supply your own reference; do not put token values in source files or shell history.
+
+Pi keeps dynamic Keychain/environment references for requests. agy receives a resolved header in its **0600 local runtime file**, never in ownership records or output. Reapply after rotating agy credentials. When a reference is missing, the corresponding MCP entry is disabled and setup prints a manual action; other resources can still be restored. Reapply after supplying the credential to enable the entry.
+
+`make check` returns nonzero for drift, missing ownership, software, or credential references. A successful local check means **configuration ready**, not **environment fully verified**: it never claims model login or live MCP connectivity. Complete native login (`/login` in Pi, agy's sign-in flow), then verify MCP with `pi mcp list` and agy's `/mcp`. These may make network requests. Reload Pi with `/reload`; restart agy or use `/skills reload` for skill-only changes.
+
+agy's native skills discovery manifest, MCP, and global rule locations under `~/.gemini/config/` are also consumed by the Antigravity App. The repository does not install or otherwise manage that App. Existing unmanaged discovery entries and exclusions are preserved; use `/skills` and `/mcp` to inspect effective native discovery.
+
+## Existing Pi installations
+
+The Pi package has moved from the checkout root to `harnesses/pi/`. Setup replaces this checkout's old local registration and recognized legacy Git registrations for this repository, registers the new subdirectory, and replaces the legacy `APPEND_SYSTEM.md` link after explicit takeover confirmation. Unrelated package registrations are preserved. Old agy statusline links are likewise repointed on confirmed takeover.
+
+The checkout root is **no longer a Pi package**: do not use the old `pi install git:github.com/huangboming/pi-agent-config` shortcut. Clone the repository and use setup. See [managed Pi settings](harnesses/pi/settings/README.md), [Codex accounts](harnesses/pi/extensions/gpt-codex/README.md), and [agy settings](harnesses/agy/README.md).
 
 [MIT License](LICENSE)
