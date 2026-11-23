@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly MODEL="openai-codex/gpt-5.6-luna"
-readonly THINKING="max"
+readonly MODEL="openai-codex/gpt-6.1-sol"
+readonly THINKING="xhigh"
 readonly READY_ATTEMPTS=100
 readonly READY_INTERVAL=0.1
 

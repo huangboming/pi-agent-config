@@ -1,7 +1,7 @@
 ---
 name: delegate-to-pi
-description: Delegate an approved implementation plan to an interactive Pi executor using gpt-5.6-luna at maximum reasoning.
-compatibility: Requires git, tmux, Pi, and the openai-codex/gpt-5.6-luna model.
+description: Delegate an approved implementation plan to an interactive Pi executor using gpt-6.1-sol at xhigh reasoning.
+compatibility: Requires git, tmux, Pi, and the openai-codex/gpt-6.1-sol model.
 ---
 
 # Delegate to Pi
@@ -22,7 +22,7 @@ Orchestrate implementation through a bounded Pi executor while retaining respons
 
 Treat `references/staged-executor.md` as the single versioned executor system prompt. The launcher injects it with `--append-system-prompt`; do not install it as a skill, extension, or prompt template.
 
-Before first use, confirm `pi --list-models gpt-5.6-luna` exposes `openai-codex/gpt-5.6-luna` with thinking support. The launcher fixes that model and `max` reasoning, disables extensions, skills, prompt templates, and project-local approval resources, and exposes only the built-in `read`, `bash`, `edit`, and `write` tools.
+Before first use, confirm `pi --list-models gpt-6.1-sol` exposes `openai-codex/gpt-6.1-sol` with thinking support. The launcher fixes that model and `xhigh` reasoning, disables extensions, skills, prompt templates, and project-local approval resources, and exposes only the built-in `read`, `bash`, `edit`, and `write` tools.
 
 Pi is not sandboxed. Delegate only inside a trusted repository after explicit user approval, and never broaden the executor beyond the approved repository and operating-system temporary files.
 
@@ -68,7 +68,7 @@ If the user wants to commit an approved boundary, treat the work as a completed 
 
 Inspect the repository instructions, relevant implementation, dependencies, call sites, and test configuration before writing the contract. Specify observable outcomes and boundaries without pre-writing the patch.
 
-Tune the contract for Luna's implementation style:
+Tune the contract for a strict stage executor:
 
 - Require a pre-edit propagation inventory covering public entry points, internal callers, runtime declarations, tests, examples, and documentation affected by the behavior.
 - For lifecycle, concurrency, retry, or error-composition work, include an explicit state-transition or ownership table naming the triggering event, target result, collateral work, retained state, and later-call behavior.
@@ -147,7 +147,7 @@ Resolve `scripts/launch-stage.sh` relative to this skill directory. Put the appr
   < <temporary-prompt-file>
 ```
 
-Delete the temporary prompt file immediately after the launcher returns. Record the printed Pi session ID; it is required only for abnormal-process recovery. The launcher fixes `openai-codex/gpt-5.6-luna` at `max` reasoning and applies the isolation described in Setup. Report the exact `tmux attach-session -t <session>` command, then wait for the user. Do not inspect or modify the worktree while Pi is executing.
+Delete the temporary prompt file immediately after the launcher returns. Record the printed Pi session ID; it is required only for abnormal-process recovery. The launcher fixes `openai-codex/gpt-6.1-sol` at `xhigh` reasoning and applies the isolation described in Setup. Report the exact `tmux attach-session -t <session>` command, then wait for the user. Do not inspect or modify the worktree while Pi is executing.
 
 ## Review a checkpoint or stage
 
