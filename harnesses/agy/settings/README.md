@@ -1,0 +1,51 @@
+# Managed agy Settings
+
+This directory is the version-controlled source for Antigravity CLI (`agy`) preferences and per-service MCP policy applied by [`scripts/setup.sh`](../../../scripts/setup.sh). Do not copy these files manually.
+
+Scalar and nested object fields in [`settings.json`](settings.json) are deeply merged into `~/.gemini/antigravity-cli/settings.json`. Unmanaged local fields—such as `trustedWorkspaces` and runtime state—are preserved. `permissions.*` arrays are merged by member so interactively approved local rules (for example, "Always Allow" entries in `permissions.allow`) are never overwritten.
+
+## Execution & sandbox
+
+| Setting | Managed value | Effect |
+| --- | --- | --- |
+| `agentMode` | `"auto"` | Automatically approves workspace edits and runs sandboxed commands without prompting. |
+| `enableTerminalSandbox` | `true` | Runs agent shell commands inside macOS Seatbelt sandboxing by default. |
+| `allowNonWorkspaceAccess` | `true` | Allows file inspection/editing outside the current workspace root without extra prompts. |
+
+## TUI & interaction
+
+| Setting | Managed value | Effect |
+| --- | --- | --- |
+| `colorScheme` | `"terminal"` | Inherits the terminal's color palette. |
+| `altScreenMode` | `"default"` | Uses the CLI's default terminal screen buffer mode. |
+| `editorMode` | `"default"` | Uses standard prompt editing keybindings. |
+| `notifications` | `false` | Disables desktop/terminal completion notifications. |
+| `pickerGrouping` | `"grouped"` | Groups `/resume` sessions by workspace/project. |
+| `showTips` | `true` | Keeps CLI tips enabled. |
+| `showFeedbackSurvey` | `false` | Disables periodic feedback survey prompts. |
+| `statusLine` | `~/.gemini/antigravity-cli/statusline.sh` (`enabled: true`) | Displays active model and 5H/7D quota status. |
+
+## Permission guardrails
+
+`permissions` rules follow `Deny > Ask > Allow` precedence and are merged by member:
+
+| List | Managed rules | Purpose |
+| --- | --- | --- |
+| `permissions.deny` | `command(sudo)`, `command(rm -rf /)` | Hard-block privilege escalation and root deletion even in `auto` mode. |
+| `permissions.ask` | `command(git push)`, `command(git reset --hard)`, `command(git clean)` | Always require explicit confirmation for remote pushes and destructive Git worktree operations. |
+
+`permissions.allow` is intentionally unmanaged so local "Always Allow" approvals accumulated via the CLI stay intact.
+
+## Native MCP policy
+
+[`mcp.json`](mcp.json) declares per-service native agy policy keyed by server name (such as `enabledTools`, `disabledTools`, `timeoutSeconds`, `disabled`). Shared connection URLs, commands, and credential references belong in [`shared/mcp/`](../../../shared/mcp/), not here.
+
+## Applying changes
+
+From the repository root, run:
+
+```bash
+./scripts/setup.sh --harness agy
+```
+
+Restart `agy` after applying settings changes.

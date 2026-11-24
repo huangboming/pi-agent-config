@@ -485,6 +485,44 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(resolved.returncode, 0)
         self.assertEqual(resolved.stdout.strip(), "Bearer rotated-test-secret")
 
+    def test_agy_settings_and_permissions_preserve_unmanaged_rules_and_retract(self):
+        self.write(".gemini/antigravity-cli/settings.json", {
+            "trustedWorkspaces": ["/Users/example/project"],
+            "permissions": {
+                "allow": ["command(make test)"],
+                "ask": ["command(npm publish)"],
+                "deny": ["command(sudo)"],
+            },
+        })
+        error, output = self.run_setup("--harness", "agy", "--yes", expected="error")
+        self.assertIn("Take over", error)
+        self.assertIn("permissions.deny[command(sudo)]", output)
+        self.run_setup("--harness", "agy", "--yes", "--take-over")
+        data = self.read(".gemini/antigravity-cli/settings.json")
+        self.assertEqual(data["agentMode"], "auto")
+        self.assertTrue(data["enableTerminalSandbox"])
+        self.assertTrue(data["allowNonWorkspaceAccess"])
+        self.assertEqual(data["pickerGrouping"], "grouped")
+        self.assertFalse(data["showFeedbackSurvey"])
+        self.assertEqual(data["trustedWorkspaces"], ["/Users/example/project"])
+        self.assertEqual(data["permissions"]["allow"], ["command(make test)"])
+        self.assertEqual(data["permissions"]["ask"], [
+            "command(npm publish)",
+            "command(git push)",
+            "command(git reset --hard)",
+            "command(git clean)",
+        ])
+        self.assertEqual(data["permissions"]["deny"], ["command(sudo)", "command(rm -rf /)"])
+        settings_path = self.root / "harnesses/agy/settings/settings.json"
+        managed = json.loads(settings_path.read_text())
+        del managed["permissions"]["ask"]
+        settings_path.write_text(json.dumps(managed))
+        self.run_setup("--harness", "agy", "--yes")
+        updated = self.read(".gemini/antigravity-cli/settings.json")
+        self.assertEqual(updated["permissions"]["ask"], ["command(npm publish)"])
+        self.assertEqual(updated["permissions"]["allow"], ["command(make test)"])
+        self.assertEqual(updated["permissions"]["deny"], ["command(sudo)", "command(rm -rf /)"])
+
     def test_agy_manifest_preserves_unmanaged_entries_and_supports_native_skills(self):
         native = self.root / "harnesses/agy/skills/agy-only"
         native.mkdir(parents=True)

@@ -113,6 +113,13 @@ def discard(value, keys):
         del parent[key]
 
 
+def list_keys(name: str):
+    parts = tuple(name.split("."))
+    if not parts or any(not part for part in parts):
+        raise EnvError(f"Invalid managed array path: {name}")
+    return parts
+
+
 def member_id(item, base: Path):
     source = item.get("source", item.get("path")) if isinstance(item, dict) else item
     if not isinstance(source, str) or not source or "\n" in source:
@@ -344,7 +351,16 @@ def deployment_for(root, home, harness, *, materialize=False):
         deployment.merge_json(magic_target, require_object(native / "settings/extensions/magic-context.jsonc"))
         deployment.fields[magic_target][("sidekick",)] = DELETE
     else:
-        deployment.merge_json(".gemini/antigravity-cli/settings.json", settings)
+        target = ".gemini/antigravity-cli/settings.json"
+        permissions = settings.pop("permissions", None)
+        if permissions is not None:
+            if not isinstance(permissions, dict) or set(permissions) - {"allow", "ask", "deny"}:
+                raise EnvError("agy permissions must be an object with allow, ask, or deny arrays")
+            for action, rules in permissions.items():
+                if not isinstance(rules, list) or any(not isinstance(r, str) or not r or "\n" in r for r in rules):
+                    raise EnvError(f"agy permissions.{action} must be non-empty rule strings")
+                deployment.lists.setdefault(target, {})[f"permissions.{action}"] = rules
+        deployment.merge_json(target, settings)
         deployment.lists[".gemini/config/skills.json"] = {"entries": agy_skills}
         deployment.links[".gemini/antigravity-cli/statusline.sh"] = str(native / "statusline.sh")
         deployment.dependencies.add("jq")
@@ -384,6 +400,7 @@ def load_state(home):
             for name, members in entry["lists"].items():
                 if not isinstance(name, str) or not isinstance(members, list) or any(not isinstance(m, str) for m in members):
                     raise EnvError("Invalid managed array record")
+                list_keys(name)
     return state
 
 
@@ -420,7 +437,15 @@ def reconcile(root, home, harness, deployment, old):
         owned_lists = previous.get("lists", {})
         recorded_lists = {}
         for name in sorted(set(owned_lists) | set(lists)):
-            members = current.get(name, [])
+            keys = list_keys(name)
+            for size in range(1, len(keys)):
+                ancestor = lookup(current, keys[:size])
+                if ancestor is not MISSING and not isinstance(ancestor, dict):
+                    if keys[:size] not in owned:
+                        plan.takeovers.add(f"{relative}: {'.'.join(keys[:size])}")
+                    break
+            raw = lookup(current, keys)
+            members = [] if raw is MISSING else raw
             if not isinstance(members, list):
                 raise EnvError(f"{relative}: {name} must be an array")
             before = {member_id(item, path.parent) for item in members}
@@ -440,13 +465,19 @@ def reconcile(root, home, harness, deployment, old):
                     if member_id(item, path.parent) not in previously_owned | set(wanted) | legacy]
             existing_by_id = {member_id(item, path.parent): item for item in members}
             kept.extend(existing_by_id.get(key, item) for key, item in wanted.items())
-            if kept or name in current:
-                updated[name] = kept
+            if kept or (raw is not MISSING and name in lists):
+                assign(updated, keys, kept)
+            elif raw is not MISSING:
+                if len(keys) == 1:
+                    assign(updated, keys, kept)
+                else:
+                    discard(updated, keys)
             if name in lists:
                 recorded_lists[name] = list(wanted)
         changed = [".".join(keys) for keys in sorted(set(owned) | set(desired))
                    if lookup(current, keys) != lookup(updated, keys)]
-        changed.extend(name for name in set(owned_lists) | set(lists) if current.get(name, MISSING) != updated.get(name, MISSING))
+        changed.extend(name for name in sorted(set(owned_lists) | set(lists))
+                       if lookup(current, list_keys(name)) != lookup(updated, list_keys(name)))
         tighten_mode = path.exists() and path.stat().st_mode & 0o077
         if updated != current or tighten_mode:
             plan.writes[relative] = json_text(updated)

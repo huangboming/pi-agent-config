@@ -1,6 +1,6 @@
 # Antigravity CLI (`agy`)
 
-`resources.json` selects shared skills, instruction fragments, and MCP services. `settings/settings.json` declares native CLI preferences; `settings/mcp.json` holds per-service native policies (not connection definitions).
+`resources.json` selects shared skills, instruction fragments, and MCP services. [`settings/settings.json`](settings/settings.json) declares native CLI preferences and permission guardrails (documented in [`settings/README.md`](settings/README.md)); [`settings/mcp.json`](settings/mcp.json) holds per-service native policies (not connection definitions).
 
 From the repository root:
 
