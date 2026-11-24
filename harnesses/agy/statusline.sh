@@ -51,17 +51,36 @@ if ! output="$(
 				$label + " --"
 			  end;
 
+		def context_usage:
+			if (.context_window | type) == "object" then
+				if (.context_window.used_percentage | type) == "number" then
+					"CTX " + ([0, ([100, .context_window.used_percentage] | min)] | max | round | tostring) + "%"
+				elif (.context_window.total_input_tokens | type) == "number"
+					and (.context_window.context_window_size | type) == "number"
+					and .context_window.context_window_size > 0 then
+					"CTX " + ([0, ([100, (.context_window.total_input_tokens * 100 / .context_window.context_window_size)] | min)] | max | round | tostring) + "%"
+				else
+					"CTX --"
+				end
+			else
+				"CTX --"
+			end;
+
 		(.model.display_name // .model.id // "agy" | clean_text) as $model
+		| context_usage as $ctx
 		| quota("gemini-5h"; "5H") as $five_hour
 		| quota("gemini-weekly"; "7D") as $weekly
-		| (($five_hour + " │ " + $weekly)) as $limits
+		| ($five_hour + " │ " + $weekly) as $limits
+		| ($ctx + " │ " + $limits) as $metrics
 		| ((.terminal_width // 80) | if type == "number" then floor else 80 end | if . < 1 then 80 else . end) as $width
-		| ($model + " │ " + $limits) as $full
+		| ($model + " │ " + $metrics) as $full
 		| if ($full | length) <= $width then
 			$full
-		  elif ($width - ($limits | length) - 3) >= 8 then
-			($width - ($limits | length) - 3) as $model_width
-			| ($model[0:($model_width - 1)] + "… │ " + $limits)
+		  elif ($width - ($metrics | length) - 3) >= 8 then
+			($width - ($metrics | length) - 3) as $model_width
+			| ($model[0:($model_width - 1)] + "… │ " + $metrics)
+		  elif ($metrics | length) <= $width then
+			$metrics
 		  elif ($limits | length) <= $width then
 			$limits
 		  elif $width > 1 then
@@ -71,7 +90,7 @@ if ! output="$(
 		  end
 	' 2>/dev/null
 )"; then
-	output="agy │ 5H -- │ 7D --"
+	output="agy │ CTX -- │ 5H -- │ 7D --"
 fi
 
 printf '%s\n' "$output"

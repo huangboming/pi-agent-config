@@ -1,6 +1,6 @@
 # Antigravity CLI (`agy`)
 
-`resources.json` selects shared skills, instruction fragments, and MCP services. [`settings/settings.json`](settings/settings.json) declares native CLI preferences and permission guardrails (documented in [`settings/README.md`](settings/README.md)); [`settings/mcp.json`](settings/mcp.json) holds per-service native policies (not connection definitions).
+`resources.json` selects shared skills, instruction fragments, and MCP services. [`settings/settings.json`](settings/settings.json) declares native CLI preferences and permission guardrails, [`settings/hooks.json`](settings/hooks.json) declares lifecycle hooks backed by scripts under `hooks/` (both documented in [`settings/README.md`](settings/README.md)), and [`settings/mcp.json`](settings/mcp.json) holds per-service native policies (not connection definitions).
 
 From the repository root:
 
@@ -15,10 +15,11 @@ From the repository root:
 - Preferences: `~/.gemini/antigravity-cli/settings.json`
 - Selected skill references: `~/.gemini/config/skills.json` (`entries` with individual absolute paths, not a whole-library scan)
 - Statusline: `~/.gemini/antigravity-cli/statusline.sh`
+- Lifecycle hooks: `~/.gemini/config/hooks.json` (merged by top-level hook name) and linked scripts under `~/.gemini/config/hooks/`
 - MCP: `~/.gemini/config/mcp_config.json`
 - Composed instructions: `~/.gemini/config/rules/agent-environment.md` (`trigger: always_on`; appends optional `harnesses/agy/instructions.md` after selected `shared/instructions/` fragments)
 
-The skills manifest, MCP, and global rules locations are also read by the Antigravity App. CLI settings and the statusline are CLI-specific. Existing unmanaged manifest entries/exclusions and other discovery directories remain unmanaged. Native skills added under this harness's `skills/` directory are also registered; native/shared name collisions are rejected.
+The skills manifest, lifecycle hooks, MCP, and global rules locations are also read by the Antigravity App. CLI settings and the statusline are CLI-specific. Existing unmanaged manifest entries/exclusions and other discovery directories remain unmanaged. Native skills added under this harness's `skills/` directory are also registered; native/shared name collisions are rejected.
 
 MCP credentials are resolved from external references on apply into a 0600 local file. No secret values are saved in the repository or ownership records. Missing credentials disable only that service and produce a manual action. Reapply after adding or rotating credentials. Native sign-in remains manual.
 

@@ -153,10 +153,16 @@ class EnvironmentTests(unittest.TestCase):
                                       for name in ("commit", "finish-task", "pi-stage-execute", "pi-adversarial-review", "vikunja")])
         pi_instructions = (self.home / ".pi/agent/APPEND_SYSTEM.md").read_text()
         self.assertIn("Collaboration:", pi_instructions)
+        self.assertIn("Engineering:", pi_instructions)
+        self.assertIn("Environment:", pi_instructions)
+        self.assertIn("Use tmux for long-running processes.", pi_instructions)
         self.assertIn("Style and execution:", pi_instructions)
         self.assertNotIn("Verification and calibration:", pi_instructions)
         agy_instructions = (self.home / ".gemini/config/rules/agent-environment.md").read_text()
         self.assertIn("Collaboration:", agy_instructions)
+        self.assertIn("Engineering:", agy_instructions)
+        self.assertIn("Environment:", agy_instructions)
+        self.assertNotIn("Use tmux for long-running processes.", agy_instructions)
         self.assertIn("Verification and calibration:", agy_instructions)
         self.assertNotIn("Style and execution:", agy_instructions)
         pi_mcp = self.read(".pi/agent/mcp.json")["mcpServers"]["vikunja"]
@@ -532,6 +538,28 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(updated["permissions"]["ask"], ["command(npm publish)"])
         self.assertEqual(updated["permissions"]["allow"], ["command(make test)", "mcp(vikunja/*)"])
         self.assertEqual(updated["permissions"]["deny"], ["command(sudo)", "command(rm -rf /)"])
+
+    def test_agy_hooks_preserve_unmanaged_hooks_and_retract(self):
+        self.write(".gemini/config/hooks.json", {
+            "local-lint": {"PostToolUse": [{"matcher": "write_file", "hooks": [{"command": "true"}]}]},
+            "agent-environment-guard": {"enabled": False},
+        })
+        error, output = self.run_setup("--harness", "agy", "--yes", expected="error")
+        self.assertIn("Take over", error)
+        self.assertIn(".gemini/config/hooks.json: agent-environment-guard", output)
+        self.run_setup("--harness", "agy", "--yes", "--take-over")
+        hooks = self.read(".gemini/config/hooks.json")
+        self.assertIn("local-lint", hooks)
+        self.assertIn("PreToolUse", hooks["agent-environment-guard"])
+        guard_link = self.home / ".gemini/config/hooks/guard.py"
+        self.assertTrue(guard_link.is_symlink())
+        self.assertEqual(os.readlink(guard_link), str(self.root / "harnesses/agy/hooks/guard.py"))
+        (self.root / "harnesses/agy/settings/hooks.json").write_text("{}\n")
+        (self.root / "harnesses/agy/hooks/guard.py").unlink()
+        self.run_setup("--harness", "agy", "--yes")
+        updated = self.read(".gemini/config/hooks.json")
+        self.assertEqual(list(updated), ["local-lint"])
+        self.assertFalse(guard_link.exists() or guard_link.is_symlink())
 
     def test_agy_manifest_preserves_unmanaged_entries_and_supports_native_skills(self):
         native = self.root / "harnesses/agy/skills/agy-only"

@@ -23,7 +23,7 @@ Scalar and nested object fields in [`settings.json`](settings.json) are deeply m
 | `pickerGrouping` | `"grouped"` | Groups `/resume` sessions by workspace/project. |
 | `showTips` | `true` | Keeps CLI tips enabled. |
 | `showFeedbackSurvey` | `false` | Disables periodic feedback survey prompts. |
-| `statusLine` | `~/.gemini/antigravity-cli/statusline.sh` (`enabled: true`) | Displays active model and 5H/7D quota status. |
+| `statusLine` | `~/.gemini/antigravity-cli/statusline.sh` (`enabled: true`) | Displays active model, context window usage (`CTX`), and 5H/7D quota status. |
 
 ## Permission guardrails
 
@@ -36,6 +36,14 @@ Scalar and nested object fields in [`settings.json`](settings.json) are deeply m
 | `permissions.allow` | `mcp(vikunja/*)` | Auto-allow calls to the `vikunja` MCP server without per-call prompts; available tools remain restricted by `enabledTools` in [`mcp.json`](mcp.json). |
 
 Unmanaged local "Always Allow" approvals accumulated via the CLI stay intact because `permissions.*` arrays are merged by member.
+
+## Lifecycle hooks
+
+[`hooks.json`](hooks.json) declares named lifecycle hooks merged by top-level hook key into `~/.gemini/config/hooks.json` (preserving unrelated local hooks); executable scripts under [`../hooks/`](../hooks/) are linked into `~/.gemini/config/hooks/`.
+
+| Hook | Script | Guardrails |
+| --- | --- | --- |
+| `agent-environment-guard` (`PreToolUse`) | [`../hooks/guard.py`](../hooks/guard.py) | Hard-denies reading/writing sensitive credential paths (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `~/.git-credentials`, `~/.gemini/config/mcp_config.json`, `~/.pi/agent/auth.json`, `~/.pi/agent/gpt-accounts.json`, `.env*` excluding examples, private keys), Keychain `-w` extraction, recursive forced deletion of `/` or `~`, and force-pushes to `main`/`master`; forces interactive confirmation (`force_ask`) for writes outside active workspace/artifact directories, other force-pushes, and destructive/remote Git commands targeting another repository (`git -C`/`--git-dir`/`--work-tree`). Cross-workspace reads pass through untouched. |
 
 ## Native MCP policy
 

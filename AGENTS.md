@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repository is the canonical source for the user's macOS agent environment: user-level Pi and Antigravity CLI (`agy`) configuration, shared resources, and installation/restoration tooling. Project-level configuration is out of scope. General engineering guidance belongs in `shared/instructions/engineering.md`.
+This repository is the canonical source for the user's macOS agent environment: user-level Pi and Antigravity CLI (`agy`) configuration, shared resources, and installation/restoration tooling. Project-level configuration is out of scope. General collaboration, coding, and environment guidance belongs in `shared/instructions/`.
 
 ## Layout and runtime
 

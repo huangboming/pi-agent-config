@@ -361,6 +361,21 @@ def deployment_for(root, home, harness, *, materialize=False):
         deployment.merge_json(target, settings)
         deployment.lists[".gemini/config/skills.json"] = {"entries": agy_skills}
         deployment.links[".gemini/antigravity-cli/statusline.sh"] = str(native / "statusline.sh")
+        hooks_path = native / "settings/hooks.json"
+        if hooks_path.exists():
+            hooks = require_object(hooks_path)
+            for hook_name, hook_spec in hooks.items():
+                if not isinstance(hook_name, str) or not hook_name or not isinstance(hook_spec, dict):
+                    raise EnvError(f"agy hook {hook_name!r} must be a non-empty name mapping to an object")
+                deployment.fields.setdefault(".gemini/config/hooks.json", {})[(hook_name,)] = hook_spec
+        hooks_dir = native / "hooks"
+        if hooks_dir.is_dir():
+            for script in sorted(hooks_dir.iterdir()):
+                if script.name.startswith(".") or script.name == "__pycache__":
+                    continue
+                if not script.is_file() or not script.resolve().is_relative_to(hooks_dir.resolve()):
+                    raise EnvError(f"agy: invalid or external hook script: {script.name}")
+                deployment.links[f".gemini/config/hooks/{script.name}"] = str(script)
         deployment.dependencies.add("jq")
     for name in selected["skills"]:
         for dependency in SKILL_DEPENDENCIES.get(name, ()):

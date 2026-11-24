@@ -74,7 +74,7 @@ A selection file contains three ordered, explicit lists:
 {
   "skills": ["commit", "grill-me"],
   "mcp": ["vikunja"],
-  "instructions": ["engineering"]
+  "instructions": ["collaboration", "coding", "env"]
 }
 ```
 
