@@ -32,7 +32,7 @@ Scalar and nested object fields in [`settings.json`](settings.json) are deeply m
 | List | Managed rules | Purpose |
 | --- | --- | --- |
 | `permissions.deny` | `command(sudo)`, `command(rm -rf /)` | Hard-block privilege escalation and root deletion even in `auto` mode. |
-| `permissions.ask` | `command(git push)`, `command(git reset --hard)`, `command(git clean)` | Always require explicit confirmation for remote pushes and destructive Git worktree operations. |
+| `permissions.ask` | `command(git push)`, `command(git reset --hard)`, `command(git clean)`, `command(git checkout --)`, `command(git restore)`, `command(git branch -D)` | Always require explicit confirmation for remote pushes, destructive Git worktree operations, and forced branch deletion. |
 | `permissions.allow` | `mcp(vikunja/*)` | Auto-allow calls to the `vikunja` MCP server without per-call prompts; available tools remain restricted by `enabledTools` in [`mcp.json`](mcp.json). |
 
 Unmanaged local "Always Allow" approvals accumulated via the CLI stay intact because `permissions.*` arrays are merged by member.

@@ -146,11 +146,11 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(pi["defaultModel"], "gpt-6.1-sol")
         self.assertEqual(pi["packages"][-1], str(self.root / "harnesses/pi"))
         self.assertEqual(pi["skills"], [str(self.root / "shared/skills" / name)
-                                        for name in ("commit", "grill-me", "pi-stage-execute", "vikunja")])
+                                        for name in ("commit", "finish-task", "grill-me", "pi-stage-execute", "vikunja")])
         self.assertFalse((self.home / ".pi/agent/skills").exists())
         agy_skills = self.read(".gemini/config/skills.json")["entries"]
         self.assertEqual(agy_skills, [{"path": str(self.root / "shared/skills" / name)}
-                                      for name in ("commit", "grill-me", "pi-stage-execute", "pi-adversarial-review", "vikunja")])
+                                      for name in ("commit", "finish-task", "pi-stage-execute", "pi-adversarial-review", "vikunja")])
         pi_instructions = (self.home / ".pi/agent/APPEND_SYSTEM.md").read_text()
         self.assertIn("Collaboration:", pi_instructions)
         self.assertIn("Style and execution:", pi_instructions)
@@ -171,8 +171,8 @@ class EnvironmentTests(unittest.TestCase):
             "labels_list", "labels_create",
             "find_action", "do_action",
         ])
-        self.assertIn("serverUrl", agy_mcp)
-        self.assertNotIn("url", agy_mcp)
+        self.assertIn("url", agy_mcp)
+        self.assertNotIn("serverUrl", agy_mcp)
         state = (self.home / env.STATE_PATH).read_text()
         self.assertNotIn("test-only-secret", state)
         self.assertNotIn("Bearer", state)
@@ -518,6 +518,9 @@ class EnvironmentTests(unittest.TestCase):
             "command(git push)",
             "command(git reset --hard)",
             "command(git clean)",
+            "command(git checkout --)",
+            "command(git restore)",
+            "command(git branch -D)",
         ])
         self.assertEqual(data["permissions"]["deny"], ["command(sudo)", "command(rm -rf /)"])
         settings_path = self.root / "harnesses/agy/settings/settings.json"

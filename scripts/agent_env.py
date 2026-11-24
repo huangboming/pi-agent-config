@@ -288,8 +288,6 @@ def render_mcp(root, home, harness, names, deployment, *, materialize):
                 # Preview/check never retrieves a Keychain secret. Compare the rest of the entry.
                 current = lookup(existing, ("mcpServers", name, "headers", header))
                 headers[header] = current if isinstance(current, str) and current.startswith(prefix) else prefix + "<resolved on apply>"
-        if harness == "agy" and "url" in server:
-            server["serverUrl"] = server.pop("url")
         server.update(policy)
         if missing:
             server["enabled" if harness == "pi" else "disabled"] = False if harness == "pi" else True
