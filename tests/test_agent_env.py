@@ -512,7 +512,7 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(data["pickerGrouping"], "grouped")
         self.assertFalse(data["showFeedbackSurvey"])
         self.assertEqual(data["trustedWorkspaces"], ["/Users/example/project"])
-        self.assertEqual(data["permissions"]["allow"], ["command(make test)"])
+        self.assertEqual(data["permissions"]["allow"], ["command(make test)", "mcp(vikunja/*)"])
         self.assertEqual(data["permissions"]["ask"], [
             "command(npm publish)",
             "command(git push)",
@@ -527,7 +527,7 @@ class EnvironmentTests(unittest.TestCase):
         self.run_setup("--harness", "agy", "--yes")
         updated = self.read(".gemini/antigravity-cli/settings.json")
         self.assertEqual(updated["permissions"]["ask"], ["command(npm publish)"])
-        self.assertEqual(updated["permissions"]["allow"], ["command(make test)"])
+        self.assertEqual(updated["permissions"]["allow"], ["command(make test)", "mcp(vikunja/*)"])
         self.assertEqual(updated["permissions"]["deny"], ["command(sudo)", "command(rm -rf /)"])
 
     def test_agy_manifest_preserves_unmanaged_entries_and_supports_native_skills(self):
