@@ -1,11 +1,6 @@
 ---
 name: pi-adversarial-review
-description: >-
-  Run an independent, read-only adversarial review of uncommitted changes,
-  branch diffs, or a technical plan in an interactive Pi tmux session using
-  openai-codex/gpt-6.1-sol at xhigh reasoning by default. Use after non-trivial
-  edits or before committing to a complex plan to counter self-review bias; do
-  not use to edit code (use pi-stage-execute instead).
+description: Run a read-only adversarial review of diffs or plans via Pi (tmux). Never edits code.
 compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (default openai-codex/gpt-6.1-sol).
 ---
 

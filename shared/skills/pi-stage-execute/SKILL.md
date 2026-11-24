@@ -1,11 +1,6 @@
 ---
 name: pi-stage-execute
-description: >-
-  Execute an approved, bounded implementation stage in an interactive Pi tmux
-  session using openai-codex/gpt-6.1-sol at xhigh reasoning by default. Use only
-  when the user explicitly asks to delegate a closed implementation contract to
-  Pi; do not use for investigation, open-ended design, trivial edits, or
-  read-only review (use pi-adversarial-review instead).
+description: Delegate an approved implementation stage to Pi (tmux). Use only on explicit request; not for review.
 compatibility: Requires git, tmux, jq, Pi, and the selected Pi model (default openai-codex/gpt-6.1-sol).
 ---
 

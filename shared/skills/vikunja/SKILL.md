@@ -1,6 +1,6 @@
 ---
 name: vikunja
-description: Manage Vikunja Kanban tasks (drafting DoR/DoD, committing, starting, blocking, and delivering). Use when creating a task from a discussion or updating Kanban status.
+description: Manage Vikunja Work Kanban tasks (DoR/DoD, commit, start, block, deliver).
 ---
 
 Manage tasks on the user's Vikunja `Work` Kanban board across the full lifecycle: defining and committing tasks, starting work, handling blockers, and delivering completed work.

@@ -1,6 +1,6 @@
 ---
 name: commit
-description: Create one or more git commits for the current task. Use when the user asks to commit changes, split changes into commits, or commit all changes.
+description: Create or split git commits for the current task when the user asks to commit.
 ---
 
 Commit all and only the requested changes as a coherent, reviewable history.
