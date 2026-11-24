@@ -40,6 +40,10 @@ Scalar and nested object fields in [`settings.json`](settings.json) are deeply m
 
 [`mcp.json`](mcp.json) declares per-service native agy policy keyed by server name (such as `enabledTools`, `disabledTools`, `timeoutSeconds`, `disabled`). Shared connection URLs, commands, and credential references belong in [`shared/mcp/`](../../../shared/mcp/), not here.
 
+| Server | Managed policy | Purpose |
+| --- | --- | --- |
+| `vikunja` | `timeoutSeconds: 30`, `enabledTools` (10 tools: `projects_list`, `projects_read`, `tasks_list`, `tasks_read`, `tasks_create`, `tasks_update`, `labels_list`, `labels_create`, `find_action`, `do_action`) | Bounds call latency and exposes only the Kanban workflow tools while hiding destructive delete and admin tools. |
+
 ## Applying changes
 
 From the repository root, run:

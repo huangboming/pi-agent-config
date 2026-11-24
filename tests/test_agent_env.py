@@ -164,6 +164,13 @@ class EnvironmentTests(unittest.TestCase):
         self.assertIn("security find-generic-password", pi_mcp["headers"]["Authorization"])
         agy_mcp = self.read(".gemini/config/mcp_config.json")["mcpServers"]["vikunja"]
         self.assertEqual(agy_mcp["headers"]["Authorization"], "Bearer test-only-secret")
+        self.assertEqual(agy_mcp["timeoutSeconds"], 30)
+        self.assertEqual(agy_mcp["enabledTools"], [
+            "projects_list", "projects_read",
+            "tasks_list", "tasks_read", "tasks_create", "tasks_update",
+            "labels_list", "labels_create",
+            "find_action", "do_action",
+        ])
         self.assertIn("serverUrl", agy_mcp)
         self.assertNotIn("url", agy_mcp)
         state = (self.home / env.STATE_PATH).read_text()
