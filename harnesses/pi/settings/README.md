@@ -23,6 +23,7 @@ Keep the default model in `enabledModels`; otherwise a new session starts with t
 | --- | --- | --- |
 | `theme` | `precision-cockpit-light/precision-cockpit-dark` | Uses the matching Precision Cockpit theme for the terminal's light or dark appearance. |
 | `treeFilterMode` | `user-only` | Opens `/tree` showing user messages by default; other filters remain available in the tree view. |
+| `hideThinkingBlock` | `true` | Collapses thinking blocks to a single `Thinking...` line by default. Clicking that line expands one block for the current view; `Ctrl+T` toggles all blocks and saves the new default. |
 | `collapseChangelog` | `true` | Shows a condensed changelog after Pi updates. |
 | `fullscreenExitOutput` | `resume-hint` | Prints only the resume hint when fullscreen mode exits instead of replaying the transcript into terminal scrollback. |
 | `fullscreenWheelScrollLines` | `3` | Scrolls three transcript lines per mouse-wheel event in fullscreen mode. |
