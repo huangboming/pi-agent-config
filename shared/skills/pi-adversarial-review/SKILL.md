@@ -13,6 +13,7 @@ Launch an independent reviewer in an interactive Pi `tmux` session to challenge 
 - **Read-only reviewer:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`), overridable via `--model` and `--thinking`.
 - **Dirty worktree friendly:** Unlike `pi-stage-execute`, dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-review.sh` hashes the worktree state at launch so `inspect-review.sh` detects any unexpected mutation.
 - **Trusted repos only:** Pi has no built-in sandbox; run only in a trusted repository.
+- **User-driven handoff (no polling):** After launching the review session, report the `tmux attach-session` command and end your turn immediately. Never poll `tmux`, run `inspect-review.sh`, `sleep`, or schedule timers to check progress—wait for the user to notify you (unless the user explicitly asks you to check).
 
 ## Workflow
 
@@ -49,10 +50,10 @@ Write the brief to a temp file outside the repository, launch, and immediately d
   < <temporary-prompt-file>
 ```
 
-Report the exact `tmux attach-session -t <session>` command so the user can watch or ask follow-up questions directly, then wait until the reviewer finishes.
+Report the exact `tmux attach-session -t <session>` command so the user can watch or ask follow-up questions directly, then end your turn immediately. Do not poll `tmux`, set timers, or run `inspect-review.sh` until the user notifies you.
 
 ### 3. Inspect & Calibrate Findings
-When the reviewer is idle at the Pi prompt:
+Only after the user notifies you that the reviewer is done (or explicitly asks you to check):
 
 1. Run `<skill-dir>/scripts/inspect-review.sh --repo <repository> --session <session>`.
 2. Check `Worktree integrity:` first. If it prints `WARNING: WORKTREE CHANGED SINCE LAUNCH`, inspect `git status` and `git diff` before proceeding.
