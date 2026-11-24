@@ -34,8 +34,17 @@ elif name == "pi" and args and args[0] == "list":
     print("User packages:")
     for item in data.get("packages", []):
         source = item["source"] if isinstance(item, dict) else item
-        print("  " + source + (" (filtered)" if isinstance(item, dict) else ""))
-        location = pathlib.Path(source) if source.startswith("/") else home / "package-cache" / hashlib.sha256(source.encode()).hexdigest()
+        if source.startswith("/"):
+            # Real pi prints user-scope local sources relative to the agent directory.
+            display = os.path.relpath(source, home / ".pi/agent")
+            location = pathlib.Path(source)
+        elif source.startswith("."):
+            display = source
+            location = (home / ".pi/agent" / source).resolve()
+        else:
+            display = source
+            location = home / "package-cache" / hashlib.sha256(source.encode()).hexdigest()
+        print("  " + display + (" (filtered)" if isinstance(item, dict) else ""))
         if location.exists(): print("    " + str(location))
 elif name == "pi" and args and args[0] == "install":
     source = args[1]
@@ -116,6 +125,14 @@ class EnvironmentTests(unittest.TestCase):
         self.assertFalse((self.home / env.STATE_PATH).exists())
         self.assertFalse((self.home / ".pi").exists())
         self.assertFalse(any(call[1:2] == ["install"] or "-w" in call for call in self.calls()))
+
+    def test_package_detection_uses_resolved_local_paths(self):
+        self.run_setup("--harness", "pi", "--yes")
+        installs = [call for call in self.calls() if call[0] == "pi" and call[1:2] == ["install"]]
+        self.assertIn(["pi", "install", str(self.root / "harnesses/pi"), "--no-approve"], installs)
+        output = self.run_setup("--harness", "pi", "--check")
+        self.assertNotIn("INSTALL Pi package", output)
+        self.assertEqual(len([call for call in self.calls() if call[0] == "pi" and call[1:2] == ["install"]]), len(installs))
 
     def test_apply_prompts_before_changes_and_cancel_is_read_only(self):
         self.run_setup("--harness", "agy", "--yes")

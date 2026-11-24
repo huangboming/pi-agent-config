@@ -547,6 +547,14 @@ def run_command(args, home, *, capture=False):
     return result.stdout if capture else None
 
 
+def package_key(source, home):
+    # pi list prints user-scope local packages relative to the agent directory.
+    if re.match(r"[a-z][a-z0-9+.-]*:", source):
+        return source
+    path = Path(source).expanduser()
+    return str((path if path.is_absolute() else home / ".pi/agent" / path).resolve())
+
+
 def missing_packages(root, home):
     settings = require_object(root / "harnesses/pi/settings/settings.json")
     sources = settings["packages"] + [str(root / "harnesses/pi")]
@@ -554,14 +562,15 @@ def missing_packages(root, home):
     if not pi:
         return sources
     listing = run_command([pi, "list", "--no-approve"], home, capture=True).splitlines()
+    keys = {package_key(source, home) for source in sources}
     installed = set()
     for index, line in enumerate(listing):
-        source = line.strip().removesuffix(" (filtered)")
-        if source in sources and index + 1 < len(listing):
+        key = package_key(line.strip().removesuffix(" (filtered)"), home)
+        if key in keys and index + 1 < len(listing):
             candidate = listing[index + 1]
             if candidate.startswith("    ") and Path(candidate.strip()).exists():
-                installed.add(source)
-    return [source for source in sources if source not in installed]
+                installed.add(key)
+    return [source for source in sources if package_key(source, home) not in installed]
 
 
 def installer(url, shell, home):
