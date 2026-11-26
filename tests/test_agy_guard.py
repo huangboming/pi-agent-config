@@ -151,7 +151,7 @@ class AgyStatuslineTests(unittest.TestCase):
             },
             "terminal_width": 120,
         })
-        self.assertEqual(line, "Gemini Pro │ CTX 24% │ 5H 80% ↻ 1h 5m │ 7D 95% ↻ 1d 1h")
+        self.assertEqual(line, "Gemini Pro │ CTX 24% │ CACHE -- │ TPS -- │ 5H 80% ↻ 1h 5m │ 7D 95% ↻ 1d 1h")
 
     def test_handles_missing_context_and_narrow_width(self):
         line = self.run_statusline({

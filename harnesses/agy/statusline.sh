@@ -3,8 +3,21 @@ set -u
 
 payload="$(cat)" || exit 0
 
+session_id="$(printf '%s' "$payload" | jq -r '
+	(.conversation_id // .session_id // "")
+	| select(type == "string")
+	| select(test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"))
+' 2>/dev/null)" || session_id=""
+metrics=null
+if [ -n "$session_id" ]; then
+	metrics_path="$HOME/.gemini/antigravity-cli/brain/$session_id/.system_generated/logs/statusline-metrics.json"
+	if [ -f "$metrics_path" ]; then
+		metrics="$(jq -c 'if type == "object" then . else null end' "$metrics_path" 2>/dev/null)" || metrics=null
+	fi
+fi
+
 if ! output="$(
-	printf '%s' "$payload" | jq -r '
+	printf '%s' "$payload" | jq -r --argjson metrics "${metrics:-null}" '
 		def clean_text:
 			if type == "string" then gsub("[\\r\\n\\t]"; " ") | gsub("  +"; " ") else "" end;
 
@@ -66,8 +79,26 @@ if ! output="$(
 				"CTX --"
 			end;
 
+		def cache_hit_rate:
+			.context_window.current_usage as $usage
+			| if ($usage.input_tokens | type) == "number" and $usage.input_tokens >= 0
+				and ($usage.cache_read_input_tokens | type) == "number" and $usage.cache_read_input_tokens >= 0
+				and (($usage.cache_creation_input_tokens // 0) | type) == "number"
+				and ($usage.cache_creation_input_tokens // 0) >= 0 then
+				($usage.input_tokens + $usage.cache_read_input_tokens + ($usage.cache_creation_input_tokens // 0)) as $total
+				| if $total > 0 then "CACHE " + ($usage.cache_read_input_tokens * 100 / $total | round | tostring) + "%"
+				  else "CACHE --" end
+			  else "CACHE --" end;
+
+		def output_tps:
+			.context_window.current_usage as $usage
+			| if ($metrics.tps | type) == "number" and $metrics.tps > 0
+				and $metrics.usage == ($usage | {input_tokens, output_tokens, cache_read_input_tokens}) then
+				"TPS " + ($metrics.tps * 10 | round | . / 10 | tostring | if contains(".") then . else . + ".0" end)
+			  else "TPS --" end;
+
 		(.model.display_name // .model.id // "agy" | clean_text) as $model
-		| context_usage as $ctx
+		| (context_usage + " │ " + cache_hit_rate + " │ " + output_tps) as $ctx
 		| quota("gemini-5h"; "5H") as $five_hour
 		| quota("gemini-weekly"; "7D") as $weekly
 		| ($five_hour + " │ " + $weekly) as $limits
@@ -90,7 +121,7 @@ if ! output="$(
 		  end
 	' 2>/dev/null
 )"; then
-	output="agy │ CTX -- │ 5H -- │ 7D --"
+	output="agy │ CTX -- │ CACHE -- │ TPS -- │ 5H -- │ 7D --"
 fi
 
 printf '%s\n' "$output"

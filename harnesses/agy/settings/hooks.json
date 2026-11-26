@@ -12,5 +12,29 @@
         ]
       }
     ]
+  },
+  "agent-environment-statusline": {
+    "PreInvocation": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/statusline_metrics.py pre",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostInvocation": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/statusline_metrics.py post",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
   }
 }

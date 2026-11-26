@@ -568,15 +568,20 @@ class EnvironmentTests(unittest.TestCase):
         hooks = self.read(".gemini/config/hooks.json")
         self.assertIn("local-lint", hooks)
         self.assertIn("PreToolUse", hooks["agent-environment-guard"])
+        self.assertEqual(set(hooks["agent-environment-statusline"]), {"PreInvocation", "PostInvocation"})
         guard_link = self.home / ".gemini/config/hooks/guard.py"
+        metrics_link = self.home / ".gemini/config/hooks/statusline_metrics.py"
         self.assertTrue(guard_link.is_symlink())
         self.assertEqual(os.readlink(guard_link), str(self.root / "harnesses/agy/hooks/guard.py"))
+        self.assertEqual(os.readlink(metrics_link), str(self.root / "harnesses/agy/hooks/statusline_metrics.py"))
         (self.root / "harnesses/agy/settings/hooks.json").write_text("{}\n")
         (self.root / "harnesses/agy/hooks/guard.py").unlink()
+        (self.root / "harnesses/agy/hooks/statusline_metrics.py").unlink()
         self.run_setup("--harness", "agy", "--yes")
         updated = self.read(".gemini/config/hooks.json")
         self.assertEqual(list(updated), ["local-lint"])
         self.assertFalse(guard_link.exists() or guard_link.is_symlink())
+        self.assertFalse(metrics_link.exists() or metrics_link.is_symlink())
 
     def test_agy_manifest_preserves_unmanaged_entries_and_supports_native_skills(self):
         native = self.root / "harnesses/agy/skills/agy-only"

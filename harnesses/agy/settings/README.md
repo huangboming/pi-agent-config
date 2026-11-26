@@ -23,7 +23,13 @@ Scalar and nested object fields in [`settings.json`](settings.json) are deeply m
 | `pickerGrouping` | `"grouped"` | Groups `/resume` sessions by workspace/project. |
 | `showTips` | `true` | Keeps CLI tips enabled. |
 | `showFeedbackSurvey` | `false` | Disables periodic feedback survey prompts. |
-| `statusLine` | `~/.gemini/antigravity-cli/statusline.sh` (`enabled: true`) | Displays active model, context window usage (`CTX`), and 5H/7D quota status. |
+| `statusLine` | `~/.gemini/antigravity-cli/statusline.sh` (`enabled: true`) | Displays active model, context window usage (`CTX`), latest-response cache hit rate (`CACHE`), output tokens/second (`TPS`), and 5H/7D quota status. |
+
+`CACHE` is `cache_read_input_tokens / (input_tokens + cache_creation_input_tokens + cache_read_input_tokens)` from `context_window.current_usage`, rounded to a whole percent. Unknown usage or a zero denominator displays `--` rather than a cache miss.
+
+`TPS` is the latest successfully completed model invocation's native output tokens (including reported thinking/tool-call tokens) divided by its full elapsed time, including time to first token but excluding tool execution. Paired invocation hooks measure elapsed time; the post hook reads the corresponding `PLANNER_RESPONSE` in the native transcript. No character-based token estimation is used. A new invocation clears the previous rate; missing/mismatched usage, failed responses, or nonpositive tokens/duration display `--`. After enabling the hooks, a new completed model invocation is required before TPS is available.
+
+The existing narrow-terminal quota priority is preserved: the model is shortened/dropped first, then the CTX/CACHE/TPS group if necessary.
 
 ## Permission guardrails
 
@@ -44,6 +50,7 @@ Unmanaged local "Always Allow" approvals accumulated via the CLI stay intact bec
 | Hook | Script | Guardrails |
 | --- | --- | --- |
 | `agent-environment-guard` (`PreToolUse`) | [`../hooks/guard.py`](../hooks/guard.py) | Hard-denies reading/writing sensitive credential paths (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `~/.git-credentials`, `~/.gemini/config/mcp_config.json`, `~/.pi/agent/auth.json`, `~/.pi/agent/gpt-accounts.json`, `.env*` excluding examples, private keys), Keychain `-w` extraction, recursive forced deletion of `/` or `~`, and force-pushes to `main`/`master`; forces interactive confirmation (`force_ask`) for writes outside active workspace/artifact directories, other force-pushes, and destructive/remote Git commands targeting another repository (`git -C`/`--git-dir`/`--work-tree`). Cross-workspace reads pass through untouched. |
+| `agent-environment-statusline` (`PreInvocation`, `PostInvocation`) | [`../hooks/statusline_metrics.py`](../hooks/statusline_metrics.py) | Measures CLI model-call throughput without gating execution or injecting steps. Ignores App invocations; records only timing/token counters in a 0600 `statusline-metrics.json` beside the CLI transcript, never prompts, responses, or credentials. |
 
 ## Native MCP policy
 
