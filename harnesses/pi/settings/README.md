@@ -37,6 +37,33 @@ Keep the default model in `enabledModels`; otherwise a new session starts with t
 
 `codemode.mode` is intentionally not managed. Its default `on` mode keeps `read`, `bash`, `edit`, and `write` directly callable; tools are not forced through codemode as they would be in `only` mode.
 
+## Extensions
+
+### Bundled extensions
+
+`harnesses/pi/` is registered as a local private Pi package. Its manifest loads the following extensions through the existing `extensions` directory selection; no separate package installation or extra settings are needed. Setup removes the legacy checkout-root package registration after takeover confirmation.
+
+| Extension | Purpose | Entry point and boundaries |
+| --- | --- | --- |
+| [`gpt-codex`](../extensions/gpt-codex/README.md) | Session-scoped ChatGPT account selection and subscription quota display. | `/gpt-codex` manages accounts and quota refresh. Only Pi's `openai-codex` subscription OAuth flow is supported; credentials stay outside the repository. |
+| [`precision-cockpit`](../extensions/precision-cockpit/README.md) | Compact editor and footer showing model/thinking, context, cache hit rate, output TPS, and optional GPT quota. | Automatic in TUI mode; owns the editor and footer slots, so do not combine it with another extension that replaces either. |
+| [`todo`](../extensions/todo/README.md) | Branch-aware execution steps for the current task. | The `todo` model tool manages steps; `/todos` displays them. Vikunja remains the source of truth for backlog and delivery status. |
+| [`questionnaire`](../extensions/questionnaire/README.md) | Interactive single-choice or free-text decision UI. | The `questionnaire` model tool defaults to one focused question at a time; batch only independent questions. TUI-only, with no slash command. |
+
+`todo` and `questionnaire` are adapted official Pi examples. Both run sequentially and are model-only, so they stay directly callable even when codemode is enabled. Run `/reload` after changing loaded extensions.
+
+### Third-party packages
+
+The `packages` array in [`settings.json`](settings.json) declares these extensions:
+
+| Package source | Purpose | Entry points |
+| --- | --- | --- |
+| `npm:@cortexkit/pi-magic-context` | Long-session context management, searchable cross-session project memories, deferred notes, and background history/memory maintenance. | Agent tools such as `ctx_search`, `ctx_memory`, `ctx_note`, `ctx_expand`, and `ctx_reduce`; `/ctx-status` inspects current state. Managed defaults are in `extensions/magic-context.jsonc`. |
+| `npm:pi-web-access` | Web search, source checking, and fetching pages, repositories, PDFs, images, and videos. | Agent tools `web_enable`, `web_search`, `source_check`, `fetch_content`, and `get_search_content`. Managed defaults are in `extensions/web-search.json`. |
+| `npm:@narumitw/pi-btw` | Temporary side conversations without adding their exchanges to the main conversation by default. | `/btw` opens the manager; `/btw <question>` starts a side thread. TUI-only; selected results return to the main editor only on request, and side threads do not execute tools. |
+
+Versions are deliberately omitted so the packages can track current releases alongside Pi. Setup installs missing packages, but does not proactively update installed ones. Run `pi update --extensions` to explicitly update them. Package-specific local settings, credentials, and conversation data remain outside the repository unless explicitly managed below.
+
 ## Fullscreen keybindings
 
 [`keybindings.json`](keybindings.json) adds four fullscreen navigation shortcuts:
@@ -49,16 +76,6 @@ Keep the default model in `enabledModels`; otherwise a new session starts with t
 | `tui.altScreen.lineDown` | `Alt+J` | Scrolls down one line. |
 
 Only these actions are overridden. Pi's other default keybindings remain unchanged.
-
-## Managed packages
-
-The `packages` array in `settings.json` declares the third-party packages installed by setup:
-
-- `npm:@cortexkit/pi-magic-context`
-- `npm:pi-web-access`
-- `npm:@narumitw/pi-btw`
-
-Versions are deliberately omitted so the packages can track current releases alongside Pi. Setup installs missing packages, but does not proactively update installed ones. Run `pi update --extensions` to explicitly update them. `harnesses/pi/` is registered separately as a local private Pi package; the legacy checkout-root registration is removed after takeover confirmation.
 
 ## Managed extension configuration
 
