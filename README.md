@@ -62,7 +62,7 @@ Ownership records live in `~/Library/Application Support/agent-environment/state
 | `make setup` | Preview changes, confirm, install missing software, and synchronize managed configuration. |
 | `make check` | Read-only preview and local configuration, installation, and credential-reference checks. |
 | `make update` | Explicitly update Pi/packages and agy using their native commands. |
-| `make test` | Run isolated restoration tests; no real credentials or network installation. |
+| `make test` | Run isolated restoration tests (`tests/`) and agy tests (`harnesses/agy/tests/`); no real credentials or network installation. |
 
 Use `HARNESS=pi` or `HARNESS=agy` to select one harness, and `ARGS='--yes --take-over'` to pass setup options. `--check` and `--install-only` are mutually exclusive. Applying configuration does not proactively update installed harnesses or Pi packages. New installations follow current stable sources, not historical version locks. Removing a selection does not uninstall shared dependencies or delete login/session data.
 

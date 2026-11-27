@@ -26,6 +26,7 @@ This repository is the canonical source for the user's macOS agent environment: 
 
 ## Verification
 
+- Keep tests with their owning harness/component: agy tests belong in `harnesses/agy/tests/`, Pi extension tests inside the corresponding extension package. Reserve root `tests/` for environment-restoration tooling.
 - Run `git diff --check` and inspect the complete diff, including new files and moves.
 - Run `make test` for restoration changes; tests exercise a temporary checkout and isolated HOME with mock native commands.
 - Validate changed manifests. For Pi wiring changes, verify `pi list --no-approve` in an isolated HOME; for extension changes, run the smallest behavioral or load check.

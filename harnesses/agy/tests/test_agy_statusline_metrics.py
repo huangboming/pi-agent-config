@@ -8,9 +8,9 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parent.parent
-HOOK = ROOT / "harnesses/agy/hooks/statusline_metrics.py"
-STATUSLINE = ROOT / "harnesses/agy/statusline.sh"
+AGY_ROOT = Path(__file__).resolve().parent.parent
+HOOK = AGY_ROOT / "hooks/statusline_metrics.py"
+STATUSLINE = AGY_ROOT / "statusline.sh"
 spec = importlib.util.spec_from_file_location("statusline_metrics", HOOK)
 metrics = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(metrics)
@@ -69,7 +69,7 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
 
     def test_renders_measured_tps_and_cache_without_saving_content(self):
         self.finish_invocation()
-        self.assertEqual(self.render(), "Gemini Pro │ CTX 24% │ CACHE 75% │ TPS 40.1 │ 5H -- │ 7D --")
+        self.assertEqual(self.render(), "Gemini Pro │ CTX 24% │ CACHE 75.0% │ TPS 40.1 │ 5H -- │ 7D --")
         state = json.loads(self.state.read_text())
         self.assertEqual(set(state), {"usage", "tps"})
         self.assertNotIn("private", self.state.read_text())
@@ -77,9 +77,13 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
 
     def test_cache_denominator_includes_creation_and_read_tokens(self):
         cases = [
-            ({"cache_creation_input_tokens": 100}, "CACHE 60%"),
-            ({"cache_read_input_tokens": 0}, "CACHE 0%"),
-            ({"input_tokens": 0}, "CACHE 100%"),
+            ({"cache_creation_input_tokens": 100}, "CACHE 60.0%"),
+            ({"cache_creation_input_tokens": 1}, "CACHE 74.8%"),
+            ({"input_tokens": 16, "cache_read_input_tokens": 1}, "CACHE 5.9%"),
+            ({"input_tokens": 1, "cache_read_input_tokens": 999}, "CACHE 99.9%"),
+            ({"input_tokens": 399, "cache_read_input_tokens": 1}, "CACHE 0.3%"),
+            ({"cache_read_input_tokens": 0}, "CACHE 0.0%"),
+            ({"input_tokens": 0}, "CACHE 100.0%"),
             ({"input_tokens": 0, "cache_read_input_tokens": 0}, "CACHE --"),
             ({"cache_read_input_tokens": None}, "CACHE --"),
             ({"input_tokens": -1}, "CACHE --"),
@@ -88,7 +92,7 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertIn(expected, self.render({**self.usage, **changes}))
         no_creation = {key: value for key, value in self.usage.items() if key != "cache_creation_input_tokens"}
-        self.assertIn("CACHE 75%", self.render(no_creation))
+        self.assertIn("CACHE 75.0%", self.render(no_creation))
 
     def test_tps_requires_current_usage_to_match_the_measured_response(self):
         self.finish_invocation()
@@ -142,7 +146,7 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
                     self.state.write_text(contents)
                 line = self.render()
                 self.assertIn("TPS --", line)
-                self.assertIn("CACHE 75%", line)
+                self.assertIn("CACHE 75.0%", line)
                 self.assertIn("CTX 24%", line)
 
     def test_ignores_app_and_unsafe_conversation_paths(self):
@@ -174,7 +178,7 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
                 })
                 self.assertLessEqual(len(line), width)
                 if width >= 80:
-                    self.assertIn("CACHE 75%", line)
+                    self.assertIn("CACHE 75.0%", line)
                     self.assertIn("TPS 40.1", line)
 
 

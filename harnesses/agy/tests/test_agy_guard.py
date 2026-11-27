@@ -7,9 +7,9 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parent.parent
-GUARD_PATH = ROOT / "harnesses/agy/hooks/guard.py"
-STATUSLINE_PATH = ROOT / "harnesses/agy/statusline.sh"
+AGY_ROOT = Path(__file__).resolve().parent.parent
+GUARD_PATH = AGY_ROOT / "hooks/guard.py"
+STATUSLINE_PATH = AGY_ROOT / "statusline.sh"
 
 spec = importlib.util.spec_from_file_location("agy_guard", GUARD_PATH)
 guard = importlib.util.module_from_spec(spec)

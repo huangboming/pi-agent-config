@@ -21,6 +21,9 @@ if ! output="$(
 		def clean_text:
 			if type == "string" then gsub("[\\r\\n\\t]"; " ") | gsub("  +"; " ") else "" end;
 
+		def one_decimal:
+			. * 10 | round | . / 10 | tostring | if contains(".") then . else . + ".0" end;
+
 		def remaining_percent:
 			if (.remaining_fraction | type) == "number" then
 				([0, ([100, (.remaining_fraction * 100)] | min)] | max | round | tostring) + "%"
@@ -86,7 +89,7 @@ if ! output="$(
 				and (($usage.cache_creation_input_tokens // 0) | type) == "number"
 				and ($usage.cache_creation_input_tokens // 0) >= 0 then
 				($usage.input_tokens + $usage.cache_read_input_tokens + ($usage.cache_creation_input_tokens // 0)) as $total
-				| if $total > 0 then "CACHE " + ($usage.cache_read_input_tokens * 100 / $total | round | tostring) + "%"
+				| if $total > 0 then "CACHE " + ($usage.cache_read_input_tokens * 100 / $total | one_decimal) + "%"
 				  else "CACHE --" end
 			  else "CACHE --" end;
 
@@ -94,7 +97,7 @@ if ! output="$(
 			.context_window.current_usage as $usage
 			| if ($metrics.tps | type) == "number" and $metrics.tps > 0
 				and $metrics.usage == ($usage | {input_tokens, output_tokens, cache_read_input_tokens}) then
-				"TPS " + ($metrics.tps * 10 | round | . / 10 | tostring | if contains(".") then . else . + ".0" end)
+				"TPS " + ($metrics.tps | one_decimal)
 			  else "TPS --" end;
 
 		(.model.display_name // .model.id // "agy" | clean_text) as $model
