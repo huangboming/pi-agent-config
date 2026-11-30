@@ -104,9 +104,7 @@ if ! output="$(
 			  else "CACHE --" end;
 
 		def output_tps:
-			.context_window.current_usage as $usage
-			| if ($metrics.tps | type) == "number" and $metrics.tps > 0
-				and $metrics.usage == ($usage | {input_tokens, output_tokens, cache_read_input_tokens}) then
+			if ($metrics.tps | type) == "number" and $metrics.tps > 0 then
 				"TPS " + ($metrics.tps | one_decimal)
 			  else "TPS --" end;
 

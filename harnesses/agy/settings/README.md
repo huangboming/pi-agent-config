@@ -25,13 +25,13 @@ Scalar and nested object fields in [`settings.json`](settings.json) are deeply m
 | `showFeedbackSurvey` | `false` | Disables periodic feedback survey prompts. |
 | `statusLine` | `~/.gemini/antigravity-cli/statusline.sh` (`enabled: true`) | Displays project/branch, active model, context window usage (`CTX`), latest-response cache hit rate (`CACHE`), output tokens/second (`TPS`), and 5H/7D quota status. |
 
-Project information uses the directory name from `workspace.current_dir` (falling back to `cwd`) and its current Git branch, matching Pi's `project(branch)` format. Non-Git directories and detached HEAD show only the directory name; missing directory information omits the group. Git worktrees and branches without commits are supported.
+### Statusline
 
-`CACHE` is `cache_read_input_tokens / (input_tokens + cache_creation_input_tokens + cache_read_input_tokens)` from `context_window.current_usage`, rounded to one decimal place (for example, `CACHE 75.0%`). Unknown usage or a zero denominator displays `--` rather than a cache miss.
+- **Project/branch:** `project(branch)` from `workspace.current_dir` (fallback: `cwd`). Non-Git directories and detached HEAD show only the directory name; missing paths omit the group.
+- **`CACHE`:** `cache_read_input_tokens / (input_tokens + cache_creation_input_tokens + cache_read_input_tokens)` from `context_window.current_usage`, rounded to one decimal place. Unknown usage or a zero denominator displays `--`.
+- **`TPS`:** The latest completed invocation's native output tokens (including reported thinking/tool-call tokens) divided by elapsed time, including time to first token but excluding tool execution. Like Pi, it remains visible during generation and tools, then updates on completion. Failed/invalid measurements or no completed sample display `--`; no token estimation is used.
 
-`TPS` is the latest successfully completed model invocation's native output tokens (including reported thinking/tool-call tokens) divided by its full elapsed time, including time to first token but excluding tool execution. Paired invocation hooks measure elapsed time; the post hook reads the corresponding `PLANNER_RESPONSE` in the native transcript. No character-based token estimation is used. A new invocation clears the previous rate; missing/mismatched usage, failed responses, or nonpositive tokens/duration display `--`. After enabling the hooks, a new completed model invocation is required before TPS is available.
-
-In narrow terminals, project/branch is hidden first. The existing quota priority is otherwise preserved: the model is shortened/dropped next, then the CTX/CACHE/TPS group if necessary.
+Narrow terminals hide project/branch first, then shorten/drop the model, then hide CTX/CACHE/TPS if necessary; quota has highest priority.
 
 ## Permission guardrails
 
@@ -49,10 +49,14 @@ Unmanaged local "Always Allow" approvals accumulated via the CLI stay intact bec
 
 [`hooks.json`](hooks.json) declares named lifecycle hooks merged by top-level hook key into `~/.gemini/config/hooks.json` (preserving unrelated local hooks); executable scripts under [`../hooks/`](../hooks/) are linked into `~/.gemini/config/hooks/`.
 
+[Native hook schema](https://antigravity.google/docs/hooks?tab=cli): tool events use matcher groups with nested `hooks`; invocation events contain command handlers directly.
+
 | Hook | Script | Guardrails |
 | --- | --- | --- |
 | `agent-environment-guard` (`PreToolUse`) | [`../hooks/guard.py`](../hooks/guard.py) | Hard-denies reading/writing sensitive credential paths (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `~/.git-credentials`, `~/.gemini/config/mcp_config.json`, `~/.pi/agent/auth.json`, `~/.pi/agent/gpt-accounts.json`, `.env*` excluding examples, private keys), Keychain `-w` extraction, recursive forced deletion of `/` or `~`, and force-pushes to `main`/`master`; forces interactive confirmation (`force_ask`) for writes outside active workspace/artifact directories, other force-pushes, and destructive/remote Git commands targeting another repository (`git -C`/`--git-dir`/`--work-tree`). Cross-workspace reads pass through untouched. |
-| `agent-environment-statusline` (`PreInvocation`, `PostInvocation`) | [`../hooks/statusline_metrics.py`](../hooks/statusline_metrics.py) | Measures CLI model-call throughput without gating execution or injecting steps. Ignores App invocations; records only timing/token counters in a 0600 `statusline-metrics.json` beside the CLI transcript, never prompts, responses, or credentials. |
+| `agent-environment-statusline` (`PreInvocation`, `PostInvocation`) | [`../hooks/statusline_metrics.py`](../hooks/statusline_metrics.py) | CLI-only timing and TPS in a 0600 `statusline-metrics.json` beside the transcript. Never gates execution, injects steps, or stores transcript content/credentials. |
+
+The TPS hook reads the supplied `transcriptPath` (`transcript_full.jsonl` or `transcript.jsonl`), restricted to the matching CLI conversation's log directory.
 
 ## Native MCP policy
 
@@ -70,4 +74,4 @@ From the repository root, run:
 ./scripts/setup.sh --harness agy
 ```
 
-Restart `agy` after applying settings changes. Updating an already-linked statusline script alone does not install new hooks: TPS also requires the invocation hook registrations and the `statusline_metrics.py` link created by setup.
+Restart `agy` after applying settings changes. Hook declaration changes require reapplying setup; editing an already-linked script does not register new hooks.

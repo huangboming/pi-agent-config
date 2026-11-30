@@ -44,33 +44,40 @@ def record(payload, event, *, home, now):
     conversation_id = payload.get("conversationId", "")
     if not isinstance(conversation_id, str) or not CONVERSATION_ID.fullmatch(conversation_id):
         return
-    transcript = home / ".gemini/antigravity-cli/brain" / conversation_id / ".system_generated/logs/transcript.jsonl"
-    # Hooks are shared with the App; only CLI invocations belong to this statusline.
-    if payload.get("transcriptPath") != str(transcript):
+    logs = home / ".gemini/antigravity-cli/brain" / conversation_id / ".system_generated/logs"
+    transcript_path = payload.get("transcriptPath")
+    # Hooks are shared with the App; only CLI session transcripts belong to this statusline.
+    if transcript_path not in (str(logs / "transcript.jsonl"), str(logs / "transcript_full.jsonl")):
         return
+    transcript = Path(transcript_path)
     invocation = payload.get("invocationNum")
     initial_steps = payload.get("initialNumSteps")
     if type(invocation) is not int or invocation < 0 or type(initial_steps) is not int or initial_steps < 0:
         return
     path = transcript.with_name("statusline-metrics.json")
+    try:
+        state = json.loads(path.read_text())
+    except (FileNotFoundError, ValueError):
+        state = {}
+    if not isinstance(state, dict):
+        state = {}
     if event == "pre":
-        write_state(path, {"invocation": invocation, "initial_steps": initial_steps, "started_at": now})
+        state.update({"invocation": invocation, "initial_steps": initial_steps, "started_at": now})
+        write_state(path, state)
         return
 
-    state = json.loads(path.read_text())
     if state.get("invocation") != invocation or state.get("initial_steps") != initial_steps or "started_at" not in state:
         return
     elapsed = now - state["started_at"]
-    response = latest_response(transcript, initial_steps)
+    try:
+        response = latest_response(transcript, initial_steps)
+    except OSError:
+        response = None
     metrics = {}
     if elapsed > 0 and response and response.get("status") == "DONE":
-        usage = {
-            "input_tokens": response.get("input_tokens"),
-            "output_tokens": response.get("output_tokens"),
-            "cache_read_input_tokens": response.get("cache_read_tokens"),
-        }
-        if all(type(value) is int and value >= 0 for value in usage.values()) and usage["output_tokens"] > 0:
-            metrics = {"usage": usage, "tps": usage["output_tokens"] / elapsed}
+        output_tokens = response.get("output_tokens")
+        if type(output_tokens) is int and output_tokens > 0:
+            metrics = {"tps": output_tokens / elapsed}
     write_state(path, metrics)
 
 

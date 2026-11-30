@@ -27,7 +27,7 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
         }
         self.conversation_id = "12345678-abcd-ef01-2345-6789abcdef01"
         self.transcript = (self.home / ".gemini/antigravity-cli/brain" / self.conversation_id
-                           / ".system_generated/logs/transcript.jsonl")
+                           / ".system_generated/logs/transcript_full.jsonl")
         self.transcript.parent.mkdir(parents=True)
         self.state = self.transcript.with_name("statusline-metrics.json")
         self.payload = {
@@ -127,13 +127,15 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
             with self.subTest(width=width):
                 self.assertEqual(self.render(width=width, cwd=str(project)), self.render(width=width))
 
-    def test_renders_measured_tps_and_cache_without_saving_content(self):
-        self.finish_invocation()
-        self.assertEqual(self.render(), "Gemini Pro │ CTX 24% │ CACHE 75.0% │ TPS 40.1 │ 5H -- │ 7D --")
-        state = json.loads(self.state.read_text())
-        self.assertEqual(set(state), {"usage", "tps"})
-        self.assertNotIn("private", self.state.read_text())
-        self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
+    def test_renders_native_transcripts_without_saving_content(self):
+        for name in ("transcript_full.jsonl", "transcript.jsonl"):
+            with self.subTest(name=name):
+                self.transcript = self.transcript.with_name(name)
+                self.payload["transcriptPath"] = str(self.transcript)
+                self.finish_invocation()
+                self.assertEqual(self.render(), "Gemini Pro │ CTX 24% │ CACHE 75.0% │ TPS 40.1 │ 5H -- │ 7D --")
+                self.assertEqual(json.loads(self.state.read_text()), {"tps": 40.1})
+                self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
 
     def test_cache_denominator_includes_creation_and_read_tokens(self):
         cases = [
@@ -154,21 +156,25 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
         no_creation = {key: value for key, value in self.usage.items() if key != "cache_creation_input_tokens"}
         self.assertIn("CACHE 75.0%", self.render(no_creation))
 
-    def test_tps_requires_current_usage_to_match_the_measured_response(self):
+    def test_tps_is_independent_of_live_usage_but_stays_with_its_session(self):
         self.finish_invocation()
-        for field in ("input_tokens", "output_tokens", "cache_read_input_tokens"):
-            with self.subTest(field=field):
-                self.assertIn("TPS --", self.render({**self.usage, field: self.usage[field] + 1}))
+        changed_usage = {key: value + 1 for key, value in self.usage.items()}
+        self.assertIn("TPS 40.1", self.render(changed_usage))
+        self.assertIn("TPS 40.1", self.render(context_window={}))
         self.assertIn("TPS --", self.render(conversation_id="87654321-abcd-ef01-2345-6789abcdef01"))
 
-    def test_next_invocation_invalidates_tps_and_mismatched_post_is_ignored(self):
+    def test_tps_survives_tools_and_generation_until_matching_completion(self):
         self.finish_invocation()
+        self.assertIn("TPS 40.1", self.render(agent_state="tool_use"))
         next_call = {**self.payload, "invocationNum": 4, "initialNumSteps": 11}
         self.record("pre", 120, next_call)
-        self.assertIn("TPS --", self.render())
+        self.assertIn("TPS 40.1", self.render(agent_state="working"))
         self.record("post", 130)
         self.assertEqual(json.loads(self.state.read_text())["invocation"], 4)
-        self.assertIn("TPS --", self.render())
+        self.assertIn("TPS 40.1", self.render(agent_state="working"))
+        self.transcript.write_text(json.dumps({**self.response, "step_index": 11, "output_tokens": 202}) + "\n")
+        self.record("post", 130, next_call)
+        self.assertIn("TPS 20.2", self.render(agent_state="idle"))
 
     def test_unusable_response_or_duration_cannot_produce_tps(self):
         cases = [
@@ -182,11 +188,33 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
         ]
         for changes, end in cases:
             with self.subTest(changes=changes, end=end):
+                self.finish_invocation()
                 self.record("pre", 100)
                 self.transcript.write_text(json.dumps({**self.response, **changes}) + "\n")
                 self.record("post", end)
                 self.assertNotIn("tps", json.loads(self.state.read_text()))
                 self.assertIn("TPS --", self.render())
+
+    def test_unreadable_transcript_clears_previous_tps(self):
+        self.finish_invocation()
+        self.record("pre", 120)
+        self.transcript.unlink()
+        self.record("post", 130)
+        self.assertIn("TPS --", self.render())
+
+    def test_missing_or_corrupt_state_recovers_without_hiding_other_metrics(self):
+        for contents in (None, "{not json", "[]", ""):
+            with self.subTest(contents=contents):
+                if contents is None:
+                    self.state.unlink(missing_ok=True)
+                else:
+                    self.state.write_text(contents)
+                line = self.render()
+                self.assertIn("TPS --", line)
+                self.assertIn("CACHE 75.0%", line)
+                self.assertIn("CTX 24%", line)
+                self.finish_invocation()
+                self.assertIn("TPS 40.1", self.render())
 
     def test_skips_unrelated_steps_and_incomplete_jsonl_lines(self):
         self.record("pre", 100)
@@ -199,24 +227,40 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
         self.record("post", 110)
         self.assertIn("TPS 40.1", self.render())
 
-    def test_missing_or_corrupt_state_does_not_hide_other_metrics(self):
-        for contents in (None, "{not json", "[]", ""):
-            with self.subTest(contents=contents):
-                if contents is not None:
-                    self.state.write_text(contents)
-                line = self.render()
-                self.assertIn("TPS --", line)
-                self.assertIn("CACHE 75.0%", line)
-                self.assertIn("CTX 24%", line)
-
     def test_ignores_app_and_unsafe_conversation_paths(self):
         for changes in (
             {"conversationId": "../escape"},
-            {"transcriptPath": str(self.home / ".gemini/antigravity/brain/transcript.jsonl")},
+            {"transcriptPath": str(self.home / ".gemini/antigravity/brain/transcript_full.jsonl")},
+            {"transcriptPath": str(self.transcript.with_name("unrelated.jsonl"))},
+            {"transcriptPath": str(self.transcript.parent / "../logs/transcript_full.jsonl")},
+            {"transcriptPath": None},
         ):
             self.record("pre", 100, {**self.payload, **changes})
             self.assertFalse(self.state.exists())
         self.assertIn("TPS --", self.render(conversation_id="../escape"))
+
+    def test_registered_invocation_commands_collect_renderable_tps(self):
+        hooks = json.loads((AGY_ROOT / "settings/hooks.json").read_text())["agent-environment-statusline"]
+        hook_path = self.home / ".gemini/config/hooks/statusline_metrics.py"
+        hook_path.parent.mkdir(parents=True)
+        hook_path.symlink_to(HOOK)
+        for event in ("PreInvocation", "PostInvocation"):
+            if event == "PostInvocation":
+                self.transcript.write_text(json.dumps(self.response) + "\n")
+            handler, = hooks[event]
+            proc = subprocess.run(
+                ["sh", "-c", handler["command"]], input=json.dumps(self.payload),
+                text=True, capture_output=True, check=True, timeout=handler["timeout"],
+                env=self.env, cwd=self.home,
+            )
+            self.assertEqual(json.loads(proc.stdout), {})
+            self.assertEqual(proc.stderr, "")
+            if event == "PreInvocation":
+                self.assertEqual(json.loads(self.state.read_text())["invocation"], self.payload["invocationNum"])
+                self.assertIn("TPS --", self.render())
+        state = json.loads(self.state.read_text())
+        self.assertGreater(state["tps"], 0)
+        self.assertNotIn("TPS --", self.render())
 
     def test_hook_cli_errors_are_nonblocking(self):
         for payload in ("{not json", "null", "{}", json.dumps(self.payload)):
