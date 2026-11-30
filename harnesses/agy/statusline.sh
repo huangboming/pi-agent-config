@@ -3,6 +3,16 @@ set -u
 
 payload="$(cat)" || exit 0
 
+workspace_dir="$(printf '%s' "$payload" | jq -r '
+	(.workspace.current_dir // .cwd // "") | select(type == "string")
+' 2>/dev/null)" || workspace_dir=""
+project=""
+branch=""
+if [ -n "$workspace_dir" ]; then
+	project="$(basename "$workspace_dir")"
+	branch="$(git -C "$workspace_dir" symbolic-ref --quiet --short HEAD 2>/dev/null)" || branch=""
+fi
+
 session_id="$(printf '%s' "$payload" | jq -r '
 	(.conversation_id // .session_id // "")
 	| select(type == "string")
@@ -17,7 +27,7 @@ if [ -n "$session_id" ]; then
 fi
 
 if ! output="$(
-	printf '%s' "$payload" | jq -r --argjson metrics "${metrics:-null}" '
+	printf '%s' "$payload" | jq -r --arg project "$project" --arg branch "$branch" --argjson metrics "${metrics:-null}" '
 		def clean_text:
 			if type == "string" then gsub("[\\r\\n\\t]"; " ") | gsub("  +"; " ") else "" end;
 
@@ -100,7 +110,10 @@ if ! output="$(
 				"TPS " + ($metrics.tps | one_decimal)
 			  else "TPS --" end;
 
-		(.model.display_name // .model.id // "agy" | clean_text) as $model
+		($project | clean_text) as $project
+		| ($branch | clean_text) as $branch
+		| ($project + (if $branch != "" then "(" + $branch + ")" else "" end)) as $location
+		| (.model.display_name // .model.id // "agy" | clean_text) as $model
 		| (context_usage + " │ " + cache_hit_rate + " │ " + output_tps) as $ctx
 		| quota("gemini-5h"; "5H") as $five_hour
 		| quota("gemini-weekly"; "7D") as $weekly
@@ -108,7 +121,10 @@ if ! output="$(
 		| ($ctx + " │ " + $limits) as $metrics
 		| ((.terminal_width // 80) | if type == "number" then floor else 80 end | if . < 1 then 80 else . end) as $width
 		| ($model + " │ " + $metrics) as $full
-		| if ($full | length) <= $width then
+		| ($location + " │ " + $full) as $with_location
+		| if $location != "" and ($with_location | length) <= $width then
+			$with_location
+		  elif ($full | length) <= $width then
 			$full
 		  elif ($width - ($metrics | length) - 3) >= 8 then
 			($width - ($metrics | length) - 3) as $model_width

@@ -23,13 +23,15 @@ Scalar and nested object fields in [`settings.json`](settings.json) are deeply m
 | `pickerGrouping` | `"grouped"` | Groups `/resume` sessions by workspace/project. |
 | `showTips` | `true` | Keeps CLI tips enabled. |
 | `showFeedbackSurvey` | `false` | Disables periodic feedback survey prompts. |
-| `statusLine` | `~/.gemini/antigravity-cli/statusline.sh` (`enabled: true`) | Displays active model, context window usage (`CTX`), latest-response cache hit rate (`CACHE`), output tokens/second (`TPS`), and 5H/7D quota status. |
+| `statusLine` | `~/.gemini/antigravity-cli/statusline.sh` (`enabled: true`) | Displays project/branch, active model, context window usage (`CTX`), latest-response cache hit rate (`CACHE`), output tokens/second (`TPS`), and 5H/7D quota status. |
+
+Project information uses the directory name from `workspace.current_dir` (falling back to `cwd`) and its current Git branch, matching Pi's `project(branch)` format. Non-Git directories and detached HEAD show only the directory name; missing directory information omits the group. Git worktrees and branches without commits are supported.
 
 `CACHE` is `cache_read_input_tokens / (input_tokens + cache_creation_input_tokens + cache_read_input_tokens)` from `context_window.current_usage`, rounded to one decimal place (for example, `CACHE 75.0%`). Unknown usage or a zero denominator displays `--` rather than a cache miss.
 
 `TPS` is the latest successfully completed model invocation's native output tokens (including reported thinking/tool-call tokens) divided by its full elapsed time, including time to first token but excluding tool execution. Paired invocation hooks measure elapsed time; the post hook reads the corresponding `PLANNER_RESPONSE` in the native transcript. No character-based token estimation is used. A new invocation clears the previous rate; missing/mismatched usage, failed responses, or nonpositive tokens/duration display `--`. After enabling the hooks, a new completed model invocation is required before TPS is available.
 
-The existing narrow-terminal quota priority is preserved: the model is shortened/dropped first, then the CTX/CACHE/TPS group if necessary.
+In narrow terminals, project/branch is hidden first. The existing quota priority is otherwise preserved: the model is shortened/dropped next, then the CTX/CACHE/TPS group if necessary.
 
 ## Permission guardrails
 

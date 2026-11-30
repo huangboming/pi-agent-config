@@ -21,6 +21,10 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="agy-statusline-test-")
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name).resolve()
+        self.env = {
+            **os.environ, "HOME": str(self.home),
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        }
         self.conversation_id = "12345678-abcd-ef01-2345-6789abcdef01"
         self.transcript = (self.home / ".gemini/antigravity-cli/brain" / self.conversation_id
                            / ".system_generated/logs/transcript.jsonl")
@@ -62,10 +66,66 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
         }
         proc = subprocess.run(
             ["bash", str(STATUSLINE)], input=json.dumps(payload), text=True,
-            capture_output=True, check=True, env={**os.environ, "HOME": str(self.home)},
+            capture_output=True, check=True, env=self.env, cwd=self.home,
         )
         self.assertEqual(proc.stderr, "")
         return proc.stdout.strip()
+
+    def git(self, directory, *args):
+        if not shutil.which("git"):
+            self.skipTest("git is required for branch tests")
+        subprocess.run(
+            ["git", "-C", str(directory), *args], check=True,
+            capture_output=True, text=True, env=self.env,
+        )
+
+    def test_project_uses_current_directory_then_startup_directory(self):
+        project = self.home / "workspace project"
+        project.mkdir()
+        startup = self.home / "startup"
+        startup.mkdir()
+        baseline = self.render()
+        for extra, name in (
+            ({"workspace": {"current_dir": str(project) + "/"}, "cwd": str(startup)}, "workspace project"),
+            ({"workspace": {"current_dir": None}, "cwd": str(startup)}, "startup"),
+            ({"cwd": str(startup)}, "startup"),
+            ({"cwd": "/"}, "/"),
+        ):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.render(**extra), name + " │ " + baseline)
+        unusual = self.home / "line\nbreak\tproject"
+        unusual.mkdir()
+        self.assertEqual(self.render(cwd=str(unusual)), "line break project │ " + baseline)
+
+    def test_branch_follows_workspace_checkout_and_handles_detached_head(self):
+        project = self.home / "project"
+        project.mkdir()
+        self.git(project, "init", "-b", "main")
+        baseline = self.render()
+        extra = {"workspace": {"current_dir": str(project)}, "cwd": str(self.home)}
+        self.assertEqual(self.render(**extra), "project(main) │ " + baseline)
+        self.git(
+            project, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Initial",
+        )
+        self.git(project, "checkout", "-b", "feature/statusline")
+        self.assertEqual(self.render(**extra), "project(feature/statusline) │ " + baseline)
+        self.git(project, "checkout", "--detach")
+        self.assertEqual(self.render(**extra), "project │ " + baseline)
+        worktree = self.home / "linked-worktree"
+        self.git(project, "worktree", "add", "-b", "worktree-branch", str(worktree))
+        self.assertEqual(self.render(cwd=str(worktree)), "linked-worktree(worktree-branch) │ " + baseline)
+
+    def test_project_is_hidden_before_model_or_metrics(self):
+        self.finish_invocation()
+        project = self.home / "project"
+        project.mkdir()
+        baseline = self.render()
+        full = "project │ " + baseline
+        self.assertEqual(self.render(width=len(full), cwd=str(project)), full)
+        for width in (1, 15, 28, 45, 60, len(baseline), len(full) - 1):
+            with self.subTest(width=width):
+                self.assertEqual(self.render(width=width, cwd=str(project)), self.render(width=width))
 
     def test_renders_measured_tps_and_cache_without_saving_content(self):
         self.finish_invocation()
