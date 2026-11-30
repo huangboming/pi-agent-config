@@ -36,7 +36,10 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 ## DoR
 - **背景与目标**：<为什么要做 / 解决什么问题>
 - **范围与非目标**：<本次做什么、明确不做什么>
-- **关键决策与上下文**：<已确认的方案、约束、关键路径或参考资料>
+- **关键决策与上下文**：<前置依赖、关键约束、核心结论或参考资料>
+
+## 设计方案
+<可选，简单任务省略：当讨论已产出具象设计或规格（接口、数据模型、状态流转、边界条件、实施步骤等）时，以自由结构记录已确认的细节；若仓库中已有对应设计文档，只写核心摘要与文件路径>
 
 ## DoD
 - [ ] <具体交付物或可观察行为变更 1>
@@ -45,14 +48,17 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 ```
 
 ### Grounding Rules
-- Base `DoR` and `DoD` strictly on confirmed facts from the conversation or inspected code. Do not invent unagreed technical choices, file paths, or metrics.
+- Base `DoR`, `设计方案`, and `DoD` strictly on confirmed facts from the conversation or inspected code. Do not invent unagreed technical choices, file paths, or metrics.
 - If a material ambiguity blocks defining scope or acceptance criteria, ask one focused question before drafting.
-- Keep `DoR` as structured context bullets (already satisfied by the discussion) and `DoD` as `- [ ]` checkboxes to verify during execution.
+- Keep `DoR` as concise structured readiness bullets (already satisfied by the discussion) and `DoD` as `- [ ]` checkboxes to verify during execution.
+- Include `## 设计方案` only when the discussion converged on concrete design details or a spec worth preserving across sessions; use free-form Markdown suited to the content rather than compressing it into a single `DoR` bullet.
+- Keep a single source of truth: if the full spec already lives in a versioned repository document, summarize key points and reference the file path in `## 设计方案` instead of duplicating it verbatim.
+- Once in `Doing`, code and tests are authoritative; update `## 设计方案` only when a material contract or scope decision changes, or when blocking/handing off to another session.
 
 ## Lifecycle Workflows
 
 ### 1. 定稿入库 (Create or Refine -> `Inbox` [`refined`])
-1. **Preview first**: Draft the proposed `title` and Markdown `description` (`## DoR` + `## DoD`) in the chat and ask the user to confirm. **Never write the task to Vikunja before user confirmation.**
+1. **Preview first**: Draft the proposed `title` and Markdown `description` (`## DoR`, optional `## 设计方案`, and `## DoD`) in the chat and ask the user to confirm. **Never write the task to Vikunja before user confirmation.**
 2. **Write & label in `Inbox`**: After confirmation:
    - Create a new task in `Work` (`tasks_create` with `format: "markdown"`, which places it in `Inbox`), or update the existing `Inbox` task (`tasks_update` with `format: "markdown"`).
    - Attach the **`refined`** label via `task_labels_create` (resolving or creating the `refined` label via `labels_list`/`labels_create`) if not already present.
@@ -71,15 +77,15 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
      - If the target task still has the `refined` label, remove it via `task_labels_delete`.
      - If the target task is coming from `Blocked`, remove the `## Blocked` section from its `description` via `tasks_update` (`format: "markdown"`).
      - Move the target task into `Doing` via `task_bucket_update`.
-     - Adopt its `DoR` and `DoD` as the active session task contract.
+     - Adopt its `DoR`, `设计方案` (if present), and `DoD` as the active session task contract.
 
 ### 3. 阻塞挂起 (Block -> `Blocked`)
 1. Require a concrete blocker reason (ask the user if not yet stated).
 2. Check the `Blocked` bucket (`limit = 2`). If it already holds 2 tasks, list them and ask how to free a slot before proceeding.
-3. Prepend or update the `## Blocked` section at the top of `description` via `tasks_update` (`format: "markdown"`, preserving `## DoR` and `## DoD`), then move the task into `Blocked` via `task_bucket_update`.
+3. Prepend or update the `## Blocked` section at the top of `description` via `tasks_update` (`format: "markdown"`, preserving `## DoR`, any `## 设计方案`, and `## DoD`), then move the task into `Blocked` via `task_bucket_update`.
 
 ### 4. 完成交付 (Deliver -> `Delivered`)
-1. Update the task's `description` via `tasks_update` (`format: "markdown"`) to mark completed `## DoD` items as `- [x]` and remove any leftover `## Blocked` section.
+1. Update the task's `description` via `tasks_update` (`format: "markdown"`) to mark completed `## DoD` items as `- [x]` and remove any leftover `## Blocked` section (preserving `## DoR` and any `## 设计方案`).
 2. Move the task into `Delivered` via `task_bucket_update` (which automatically marks `done = true` on the server).
 
 ## MCP Access
