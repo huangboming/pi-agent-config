@@ -133,9 +133,23 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
                 self.transcript = self.transcript.with_name(name)
                 self.payload["transcriptPath"] = str(self.transcript)
                 self.finish_invocation()
-                self.assertEqual(self.render(), "Gemini Pro │ CTX 24% │ CACHE 75.0% │ TPS 40.1 │ 5H -- │ 7D --")
+                self.assertEqual(self.render(), "Gemini Pro │ CTX 24.0% │ CACHE 75.0% │ TPS 40.1 │ 5H -- │ 7D --")
                 self.assertEqual(json.loads(self.state.read_text()), {"tps": 40.1})
                 self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
+
+    def test_context_percentage_uses_one_decimal(self):
+        for context, expected in (
+            ({"used_percentage": 23.64}, "CTX 23.6%"),
+            ({"used_percentage": 23.65}, "CTX 23.7%"),
+            ({"used_percentage": 24}, "CTX 24.0%"),
+            ({"used_percentage": -1}, "CTX 0.0%"),
+            ({"used_percentage": 101}, "CTX 100.0%"),
+            ({"total_input_tokens": 237, "context_window_size": 1000}, "CTX 23.7%"),
+            ({"total_input_tokens": 240, "context_window_size": 1000}, "CTX 24.0%"),
+            ({"total_input_tokens": 240, "context_window_size": 0}, "CTX --"),
+        ):
+            with self.subTest(context=context):
+                self.assertIn(expected, self.render(context_window=context))
 
     def test_cache_denominator_includes_creation_and_read_tokens(self):
         cases = [
@@ -212,7 +226,7 @@ class AgyStatuslineMetricsTests(unittest.TestCase):
                 line = self.render()
                 self.assertIn("TPS --", line)
                 self.assertIn("CACHE 75.0%", line)
-                self.assertIn("CTX 24%", line)
+                self.assertIn("CTX 24.0%", line)
                 self.finish_invocation()
                 self.assertIn("TPS 40.1", self.render())
 

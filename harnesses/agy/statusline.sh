@@ -80,11 +80,11 @@ if ! output="$(
 		def context_usage:
 			if (.context_window | type) == "object" then
 				if (.context_window.used_percentage | type) == "number" then
-					"CTX " + ([0, ([100, .context_window.used_percentage] | min)] | max | round | tostring) + "%"
+					"CTX " + ([0, ([100, .context_window.used_percentage] | min)] | max | one_decimal) + "%"
 				elif (.context_window.total_input_tokens | type) == "number"
 					and (.context_window.context_window_size | type) == "number"
 					and .context_window.context_window_size > 0 then
-					"CTX " + ([0, ([100, (.context_window.total_input_tokens * 100 / .context_window.context_window_size)] | min)] | max | round | tostring) + "%"
+					"CTX " + ([0, ([100, (.context_window.total_input_tokens * 100 / .context_window.context_window_size)] | min)] | max | one_decimal) + "%"
 				else
 					"CTX --"
 				end

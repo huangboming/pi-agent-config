@@ -28,6 +28,7 @@ Scalar and nested object fields in [`settings.json`](settings.json) are deeply m
 ### Statusline
 
 - **Project/branch:** `project(branch)` from `workspace.current_dir` (fallback: `cwd`). Non-Git directories and detached HEAD show only the directory name; missing paths omit the group.
+- **`CTX`:** Used context percentage with one decimal place, matching Pi. Unknown usage displays `--`; quota percentages remain integers.
 - **`CACHE`:** `cache_read_input_tokens / (input_tokens + cache_creation_input_tokens + cache_read_input_tokens)` from `context_window.current_usage`, rounded to one decimal place. Unknown usage or a zero denominator displays `--`.
 - **`TPS`:** The latest completed invocation's native output tokens (including reported thinking/tool-call tokens) divided by elapsed time, including time to first token but excluding tool execution. Like Pi, it remains visible during generation and tools, then updates on completion. Failed/invalid measurements or no completed sample display `--`; no token estimation is used.
 

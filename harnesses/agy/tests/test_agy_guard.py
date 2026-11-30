@@ -146,12 +146,12 @@ class AgyStatuslineTests(unittest.TestCase):
             "model": {"display_name": "Gemini Pro"},
             "context_window": {"used_percentage": 23.6},
             "quota": {
-                "gemini-5h": {"remaining_fraction": 0.8, "reset_in_seconds": 3900},
-                "gemini-weekly": {"remaining_fraction": 0.95, "reset_in_seconds": 90000},
+                "gemini-5h": {"remaining_fraction": 0.804, "reset_in_seconds": 3900},
+                "gemini-weekly": {"remaining_fraction": 0.954, "reset_in_seconds": 90000},
             },
             "terminal_width": 120,
         })
-        self.assertEqual(line, "Gemini Pro │ CTX 24% │ CACHE -- │ TPS -- │ 5H 80% ↻ 1h 5m │ 7D 95% ↻ 1d 1h")
+        self.assertEqual(line, "Gemini Pro │ CTX 23.6% │ CACHE -- │ TPS -- │ 5H 80% ↻ 1h 5m │ 7D 95% ↻ 1d 1h")
 
     def test_handles_missing_context_and_narrow_width(self):
         line = self.run_statusline({
