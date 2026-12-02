@@ -163,7 +163,7 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(pi["defaultModel"], "gpt-6.1-sol")
         self.assertEqual(pi["packages"][-1], str(self.root / "harnesses/pi"))
         self.assertEqual(pi["skills"], [str(self.root / "shared/skills" / name)
-                                        for name in ("commit", "finish-task", "grill-me", "pi-stage-execute", "vikunja")])
+                                        for name in ("commit", "finish-task", "grill-me", "pi-adversarial-review", "pi-real-test", "pi-stage-execute", "vikunja")])
         self.assertFalse((self.home / ".pi/agent/skills").exists())
         agy_skills = self.read(".gemini/config/skills.json")["entries"]
         self.assertEqual(agy_skills, [{"path": str(self.root / "shared/skills" / name)}
