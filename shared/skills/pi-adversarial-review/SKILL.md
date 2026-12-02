@@ -6,7 +6,7 @@ compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (de
 
 # Pi Adversarial Review
 
-Launch an independent reviewer in an interactive Pi `tmux` session to challenge code changes or plans without letting the author model grade its own work. Both the user and orchestrator can watch the live `tmux` pane and inspect persisted outputs.
+Launch an independent reviewer in an interactive Pi `tmux` session to challenge code changes or plans—focusing on functionality, overall architecture, readability/maintainability, unnecessary complexity, test value, and user-facing documentation—without letting the author session grade its own work. Both the user and orchestrator can watch the live `tmux` pane and inspect persisted outputs.
 
 ## Boundaries
 
@@ -18,7 +18,7 @@ Launch an independent reviewer in an interactive Pi `tmux` session to challenge 
 ## Workflow
 
 ### 1. Write a Lean Review Brief
-Give the reviewer **pointers, intent, and invariants**—never paste large diffs or full files it can read directly via `git diff` and `read`.
+Give the reviewer **pointers, intent, and invariants**—never paste large diffs or full files it can read directly via `git diff` and `read`, and omit your trial-and-error history or author rationalizations so you do not anchor the reviewer to your own blind spots.
 
 ```markdown
 # Review target
@@ -50,7 +50,7 @@ Write the brief to a temp file outside the repository, launch, and immediately d
   < <temporary-prompt-file>
 ```
 
-Report the exact `tmux attach-session -t <session>` command so the user can watch or ask follow-up questions directly, then end your turn immediately. Do not poll `tmux`, set timers, or run `inspect-review.sh` until the user notifies you.
+Report the exact `tmux attach-session -t <session>` command (and `tmux switch-client -t <session>` if already inside `tmux`) so the user can watch or ask follow-up questions directly, then end your turn immediately. Do not poll `tmux`, set timers, or run `inspect-review.sh` until the user notifies you.
 
 ### 3. Inspect & Calibrate Findings
 Only after the user notifies you that the reviewer is done (or explicitly asks you to check):
@@ -58,7 +58,7 @@ Only after the user notifies you that the reviewer is done (or explicitly asks y
 1. Run `<skill-dir>/scripts/inspect-review.sh --repo <repository> --session <session>`.
 2. Check `Worktree integrity:` first. If it prints `WARNING: WORKTREE CHANGED SINCE LAUNCH`, inspect `git status` and `git diff` before proceeding.
 3. Read the persisted final response and pane transcript, and confirm the editor is idle.
-4. **Calibrate independently before reporting:** Verify every finding against the actual code or plan. Do **not** dismiss a real bug out of optimism, and do **not** blindly adopt speculative or over-defensive suggestions. Present confirmed blocking defects, disputed/trade-off points, and minimal recommended fixes concisely.
+4. **Calibrate independently with a per-finding disposition:** Verify every finding against the actual code or plan. Do **not** dismiss a real bug out of optimism, and do **not** blindly adopt speculative or over-defensive suggestions. For each blocking finding, report an explicit disposition—**Accept** (with minimal fix), **Reject** (with direct code or test evidence), or **Trade-off** (concise decision for the user).
 
 ### 4. Close Session
 Once review and any user follow-up in `tmux` are done, close cleanly without force-killing:

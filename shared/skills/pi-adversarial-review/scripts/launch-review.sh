@@ -183,3 +183,6 @@ printf 'HEAD: %s\n' "$head_sha"
 printf 'Pi session ID: %s\n' "$pi_session_id"
 printf 'Model: %s (%s)\n' "$model" "$thinking"
 printf 'Attach: tmux attach-session -t %q\n' "$session"
+if [[ -n "${TMUX:-}" ]]; then
+  printf 'Switch (inside tmux): tmux switch-client -t %q\n' "$session"
+fi
