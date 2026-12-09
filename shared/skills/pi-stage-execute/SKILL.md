@@ -21,9 +21,9 @@ Orchestrate bounded implementation through an interactive Pi executor while keep
 
 - **Explicit approval gates:** Obtain user approval before launching a stage, sending a follow-up/correction contract, advancing a checkpoint, closing Pi, or committing.
 - **Clean commit boundaries:** Every new commit stage starts on a non-detached branch with a clean worktree (`git status --short` empty, empty index, `HEAD == baseline`) and a fresh Pi session. Never stash, reset, or absorb unrelated changes to force cleanliness.
-- **Executor isolation:** [launch-stage.sh](./scripts/launch-stage.sh) injects [staged-executor.md](./references/staged-executor.md), disables extensions/skills/prompts, exposes only `read,bash,edit,write`, and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`), overridable via `--model` and `--thinking`. Pi is not sandboxed—run only in a trusted repository.
+- **Executor isolation:** [launch-stage.sh](./scripts/launch-stage.sh) injects [staged-executor.md](./references/staged-executor.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash,edit,write`, and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`), overridable via `--model` and `--thinking`. Pi is not sandboxed—run only in a trusted repository.
 - **Zero Git mutation by Pi:** The executor never commits, pushes, switches branches, or rewrites history.
-- **User-driven handoff (no polling):** After launching Pi or sending a follow-up, report the `tmux attach-session` command and end your turn immediately. Never poll `tmux`, run `inspect-stage.sh`, `sleep`, or schedule timers to check progress—wait for the user to notify you (unless the user explicitly asks you to check).
+- **User-driven handoff (no polling):** After launching Pi or sending a follow-up, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) and end your turn immediately. Never poll `tmux`, run `inspect-stage.sh`, `sleep`, or schedule timers until the user notifies you (or explicitly asks you to check).
 - **Evidence over reports:** Pi's report and user "done" messages trigger review; they never substitute for inspecting the diff and rerunning required validation independently.
 
 ## Workflow
@@ -84,7 +84,7 @@ Based on the repository state and approved contract above, implement only this s
   < <temporary-prompt-file>
 ```
 
-Record the printed Pi session ID (for crash recovery only), report `tmux attach-session -t <session>`, and end your turn immediately—do not poll `tmux`, set timers, or touch the worktree; wait for the user to notify you.
+Record the printed Pi session ID (for crash recovery only) and hand off to the user per **User-driven handoff** above without touching the worktree.
 
 ### 3. Freeze & Review
 Only after the user notifies you that Pi has returned `ready_for_review` or `blocked` (or explicitly asks you to check):
@@ -101,7 +101,7 @@ If review finds in-scope issues, align on the concise correction items and requi
 <skill-dir>/scripts/send-followup.sh --session <session> --prompt-file <absolute-path>
 ```
 
-Keep the temp file until the user notifies you that Pi returned `ready_for_review` or `blocked`, then delete it when starting Step 3. After sending the pointer, end your turn immediately without polling.
+Keep the temp file until the user notifies you that Pi returned `ready_for_review` or `blocked`, then delete it when starting Step 3. Hand off per **User-driven handoff** above.
 
 ### 5. Finish & Commit
 After explicit user approval of the stage:

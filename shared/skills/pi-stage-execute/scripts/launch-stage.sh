@@ -210,3 +210,6 @@ printf 'Baseline: %s\n' "$baseline_sha"
 printf 'Pi session ID: %s\n' "$pi_session_id"
 printf 'Model: %s (%s)\n' "$model" "$thinking"
 printf 'Attach: tmux attach-session -t %q\n' "$session"
+if [[ -n "${TMUX:-}" ]]; then
+  printf 'Switch (inside tmux): tmux switch-client -t %q\n' "$session"
+fi
