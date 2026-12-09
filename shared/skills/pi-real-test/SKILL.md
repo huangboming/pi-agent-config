@@ -10,10 +10,10 @@ Launch an independent tester in an interactive Pi `tmux` session to exercise the
 
 ## Boundaries
 
-- **No source mutation:** [launch-test.sh](./scripts/launch-test.sh) injects [real-tester.md](./references/real-tester.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`), overridable via `--model` and `--thinking`.
-- **Isolated side effects & clean worktree:** Dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-test.sh` hashes the worktree so `inspect-test.sh` detects source edits or leftover artifacts; stateful checks use `/tmp`, isolated `HOME`, ephemeral ports, and clean up spawned processes.
+- **No source mutation:** [launch-test.sh](./scripts/launch-test.sh) injects [real-tester.md](./references/real-tester.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`; consider `--thinking high` for small, fast behavioral checks when quicker turnaround helps keep prompt caches warm), overridable via `--model` and `--thinking`.
+- **Isolated side effects & clean worktree:** Dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-test.sh` hashes the worktree so `wait-test.sh` and `inspect-test.sh` detect source edits or leftover artifacts; stateful checks use `/tmp`, isolated `HOME`, ephemeral ports, and clean up spawned processes.
 - **Trusted repos only:** Pi has no built-in sandbox; run only in trusted repositories and authorize any external, network, or credentialed actions explicitly in the plan.
-- **User-driven handoff (no polling):** After launching `tmux`, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) and end your turn immediately. Never poll `tmux`, run `inspect-test.sh`, `sleep`, or schedule timers until the user notifies you (or explicitly asks to check).
+- **Bounded-wait handoff (no timer or ad-hoc polling):** After launching `tmux`, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) so the user can watch live if desired, then immediately run [wait-test.sh](./scripts/wait-test.sh) (default `--timeout 240`). `wait-test.sh` blocks locally with zero LLM turns, returns immediately with worktree integrity and the persisted final response on completion, or emits a compact 240s progress heartbeat (`Wait status: running`) that refreshes prompt cache warmth. Re-run `wait-test.sh` while progress advances (up to 4 windows / ~16m before pausing to inspect or consult the user; stop early and run `inspect-test.sh` if `Warning:` reports stalled session activity). Never schedule cron/timers, run `sleep`, or poll `tmux` / `inspect-test.sh` in a loop.
 
 ## Workflow
 
@@ -40,8 +40,8 @@ Present a concise, workspace-grounded test plan using the brief structure below 
 - <regressions, startup/shutdown behavior, or assumptions most likely to fail in real execution>
 ```
 
-### 2. Launch Test Session
-Once approved, write the brief to a temp file outside the repository, launch, immediately delete the temp file, and hand off to the user per **User-driven handoff** above:
+### 2. Launch & Await Test Session
+Once approved, write the brief to a temp file outside the repository, launch, immediately delete the temp file, report the `tmux` attach command, and await completion per **Bounded-wait handoff** above:
 
 ```bash
 <skill-dir>/scripts/launch-test.sh \
@@ -50,14 +50,19 @@ Once approved, write the brief to a temp file outside the repository, launch, im
   [--model <provider/model>] \
   [--thinking <level>] \
   < <temporary-prompt-file>
+
+<skill-dir>/scripts/wait-test.sh \
+  --repo <repository> \
+  --session <unique-tmux-session> \
+  [--timeout 240]
 ```
 
 ### 3. Inspect & Calibrate Findings
-Only after the user notifies you that the tester is done (or explicitly asks you to check):
+Once `wait-test.sh` returns `Wait status: completed` (or the user explicitly asks you to check):
 
-1. Run `<skill-dir>/scripts/inspect-test.sh --repo <repository> --session <session>`.
+1. Review the output from `wait-test.sh` (or run `<skill-dir>/scripts/inspect-test.sh --repo <repository> --session <session>` if checking manually or needing deeper `--lines` scrollback).
 2. Check `Worktree integrity:` first. If it prints `WARNING: WORKTREE CHANGED SINCE LAUNCH`, inspect `git status` and `git diff` to distinguish leftover test artifacts from accidental source mutations before proceeding.
-3. Read the persisted final response and pane transcript, and confirm the editor is idle.
+3. Read the persisted final response and pane tail, confirming the test turn completed cleanly.
 4. **Calibrate independently with a per-failure disposition:** Reproduce or verify reported failures against the actual code and environment. Do **not** dismiss a real failure as flakiness without evidence, and do **not** treat an environment-setup snag as a product defect without checking. For each failure, report an explicit disposition—**Confirmed** (minimal fix/next step), **Environment / test snag** (with evidence), or **Deferred** (reason and remaining risk).
 
 ### 4. Close Session

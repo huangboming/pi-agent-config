@@ -118,6 +118,21 @@ if [[ "$mode" == "new" ]]; then
   [[ -z "$(git -C "$repo" status --porcelain=v1 --untracked-files=normal)" ]] || fail "a new stage requires a clean worktree"
 fi
 
+initial_cursor=0
+if [[ "$mode" == "resume" ]]; then
+  session_root=${PI_CODING_AGENT_SESSION_DIR:-$HOME/.pi/agent/sessions}
+  existing_session_file=
+  if [[ -d "$session_root" ]]; then
+    while IFS= read -r candidate; do
+      [[ -z "$existing_session_file" ]] || fail "multiple Pi session files found for ID $pi_session_id"
+      existing_session_file=$candidate
+    done < <(find "$session_root" -type f -name "*${pi_session_id}*.jsonl" -print 2>/dev/null)
+  fi
+  if [[ -n "$existing_session_file" ]]; then
+    initial_cursor=$(wc -l < "$existing_session_file" | tr -d '[:space:]')
+  fi
+fi
+
 if tmux has-session -t "=$session" 2>/dev/null; then
   fail "tmux session already exists: $session"
 fi
@@ -202,6 +217,8 @@ tmux set-option -t "$session" @delegate_baseline "$baseline_sha"
 tmux set-option -t "$session" @delegate_pi_session_id "$pi_session_id"
 tmux set-option -t "$session" @delegate_model "$model"
 tmux set-option -t "$session" @delegate_thinking "$thinking"
+tmux set-option -t "$session" @delegate_turn_cursor "$initial_cursor"
+tmux set-option -t "$session" @delegate_turn_started_at "$(date +%s)"
 
 printf 'Started %s Pi stage in tmux session %q.\n' "$mode" "$session"
 printf 'Repository: %s\n' "$repo"

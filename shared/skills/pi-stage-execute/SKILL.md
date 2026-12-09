@@ -1,7 +1,7 @@
 ---
 name: pi-stage-execute
 description: Delegate an approved implementation stage to Pi (tmux). Use only on explicit request; not for review.
-compatibility: Requires git, tmux, jq, Pi, and the selected Pi model (default openai-codex/gpt-6.1-sol).
+compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (default openai-codex/gpt-6.1-sol).
 ---
 
 # Pi Stage Execute
@@ -12,19 +12,19 @@ Orchestrate bounded implementation through an interactive Pi executor while keep
 
 | State | Who owns worktree | Orchestrator allowed | Exit transition |
 | :--- | :--- | :--- | :--- |
-| **Executing** | Pi + user | End turn and wait for user signal (never poll `tmux`, set timers, inspect, or edit) | User notifies orchestrator that Pi returned `ready_for_review` or `blocked` |
+| **Executing** | Pi + user | Await turn completion via `wait-stage.sh` only (never schedule timers, poll `tmux`, run `inspect-stage.sh`, or edit) | `wait-stage.sh` reports `completed` (`ready_for_review` or `blocked`) or user signals completion |
 | **Frozen for review** | Orchestrator (read-only) | Inspect diff, run validation, report findings | Approved → next checkpoint or Stage approved; issues → Fixing |
-| **Fixing** | Pi + user | End turn and wait for user signal (never poll `tmux`, set timers, inspect, or edit; prior review/validation is invalidated) | User notifies orchestrator that Pi returned `ready_for_review` or `blocked` |
+| **Fixing** | Pi + user | Await turn completion via `wait-stage.sh` only (never schedule timers, poll `tmux`, run `inspect-stage.sh`, or edit; prior review/validation is invalidated) | `wait-stage.sh` reports `completed` (`ready_for_review` or `blocked`) or user signals completion |
 | **Stage approved** | Orchestrator | Close Pi session, then commit via `commit` skill | Clean commit becomes next stage baseline |
 
 ## Hard Invariants
 
 - **Explicit approval gates:** Obtain user approval before launching a stage, sending a follow-up/correction contract, advancing a checkpoint, closing Pi, or committing.
 - **Clean commit boundaries:** Every new commit stage starts on a non-detached branch with a clean worktree (`git status --short` empty, empty index, `HEAD == baseline`) and a fresh Pi session. Never stash, reset, or absorb unrelated changes to force cleanliness.
-- **Executor isolation:** [launch-stage.sh](./scripts/launch-stage.sh) injects [staged-executor.md](./references/staged-executor.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash,edit,write`, and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`), overridable via `--model` and `--thinking`. Pi is not sandboxed—run only in a trusted repository.
+- **Executor isolation:** [launch-stage.sh](./scripts/launch-stage.sh) injects [staged-executor.md](./references/staged-executor.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash,edit,write`, and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`; consider `--thinking high` for small, bounded stages when faster turnaround helps keep prompt caches warm), overridable via `--model` and `--thinking`. Pi is not sandboxed—run only in a trusted repository.
 - **Zero Git mutation by Pi:** The executor never commits, pushes, switches branches, or rewrites history.
-- **User-driven handoff (no polling):** After launching Pi or sending a follow-up, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) and end your turn immediately. Never poll `tmux`, run `inspect-stage.sh`, `sleep`, or schedule timers until the user notifies you (or explicitly asks you to check).
-- **Evidence over reports:** Pi's report and user "done" messages trigger review; they never substitute for inspecting the diff and rerunning required validation independently.
+- **Bounded-wait handoff (no timer or ad-hoc polling):** After launching Pi or sending a follow-up, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) so the user can watch live if desired, then immediately run [wait-stage.sh](./scripts/wait-stage.sh) (default `--timeout 240`). `wait-stage.sh` blocks locally with zero LLM turns, returns immediately with repository checks and the persisted final response on completion, or emits a compact 240s progress heartbeat (`Wait status: running`) that refreshes prompt cache warmth. Re-run `wait-stage.sh` while progress advances (up to 4 windows / ~16m before pausing to inspect or consult the user; stop early and run `inspect-stage.sh` if `Warning:` reports stalled session activity). Never schedule cron/timers, run `sleep`, or poll `tmux` / `inspect-stage.sh` in a loop.
+- **Evidence over reports:** `wait-stage.sh` completion (or a user "done" message) triggers review; Pi's report never substitutes for inspecting the diff and rerunning required validation independently.
 
 ## Workflow
 
@@ -84,12 +84,20 @@ Based on the repository state and approved contract above, implement only this s
   < <temporary-prompt-file>
 ```
 
-Record the printed Pi session ID (for crash recovery only) and hand off to the user per **User-driven handoff** above without touching the worktree.
+Record the printed Pi session ID (for crash recovery only), report the `tmux` attach command, and await completion per **Bounded-wait handoff** above without touching the worktree:
+
+```bash
+<skill-dir>/scripts/wait-stage.sh \
+  --repo <repository> \
+  --session <session> \
+  --baseline <full-commit-sha> \
+  [--timeout 240]
+```
 
 ### 3. Freeze & Review
-Only after the user notifies you that Pi has returned `ready_for_review` or `blocked` (or explicitly asks you to check):
+Once `wait-stage.sh` returns `Wait status: completed` (or the user explicitly asks you to check):
 
-1. Run `<skill-dir>/scripts/inspect-stage.sh --repo <repository> --session <session> --baseline <original-full-commit-sha>`. Confirm structural checks pass, read the persisted final response and pane transcript, and manually confirm the editor is idle (`stopReason` alone does not prove idleness).
+1. Review the structural checks, persisted final response (`ready_for_review` or `blocked`), and pane tail printed by `wait-stage.sh` (run `<skill-dir>/scripts/inspect-stage.sh --repo <repository> --session <session> --baseline <original-full-commit-sha>` if checking manually or needing deeper `--lines` scrollback).
 2. Inspect all tracked, staged, and untracked changes against the contract. Reject scope creep, speculative abstractions, redundant defensive code, and parallel legacy paths.
 3. Trace acceptance criteria through production paths, callers, and tests; independently rerun every required validation command (plus targeted checks for risks spotted in review).
 4. Report either concrete findings or `accepted_for_user_review`, then wait for the user.
@@ -101,7 +109,7 @@ If review finds in-scope issues, align on the concise correction items and requi
 <skill-dir>/scripts/send-followup.sh --session <session> --prompt-file <absolute-path>
 ```
 
-Keep the temp file until the user notifies you that Pi returned `ready_for_review` or `blocked`, then delete it when starting Step 3. Hand off per **User-driven handoff** above.
+Keep the temp file while awaiting completion via `wait-stage.sh` per **Bounded-wait handoff** above until Pi returns `ready_for_review` or `blocked`, then delete it when starting Step 3.
 
 ### 5. Finish & Commit
 After explicit user approval of the stage:

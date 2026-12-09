@@ -10,10 +10,10 @@ Launch an independent reviewer in an interactive Pi `tmux` session to challenge 
 
 ## Boundaries
 
-- **Read-only reviewer:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`), overridable via `--model` and `--thinking`.
-- **Dirty worktree friendly:** Unlike `pi-stage-execute`, dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-review.sh` hashes the worktree state at launch so `inspect-review.sh` detects any unexpected mutation.
+- **Read-only reviewer:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`; consider `--thinking high` for small, low-risk diffs when faster turnaround helps keep prompt caches warm), overridable via `--model` and `--thinking`.
+- **Dirty worktree friendly:** Unlike `pi-stage-execute`, dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-review.sh` hashes the worktree state at launch so `wait-review.sh` and `inspect-review.sh` detect any unexpected mutation.
 - **Trusted repos only:** Pi has no built-in sandbox; run only in a trusted repository.
-- **User-driven handoff (no polling):** After launching the review session, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) and end your turn immediately. Never poll `tmux`, run `inspect-review.sh`, `sleep`, or schedule timers until the user notifies you (or explicitly asks to check).
+- **Bounded-wait handoff (no timer or ad-hoc polling):** After launching the review session, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) so the user can watch live if desired, then immediately run [wait-review.sh](./scripts/wait-review.sh) (default `--timeout 240`). `wait-review.sh` blocks locally with zero LLM turns, returns immediately with worktree integrity and the persisted final response on completion, or emits a compact 240s progress heartbeat (`Wait status: running`) that refreshes prompt cache warmth. Re-run `wait-review.sh` while progress advances (up to 4 windows / ~16m before pausing to inspect or consult the user; stop early and run `inspect-review.sh` if `Warning:` reports stalled session activity). Never schedule cron/timers, run `sleep`, or poll `tmux` / `inspect-review.sh` in a loop.
 
 ## Workflow
 
@@ -38,8 +38,8 @@ Give the reviewer **pointers, intent, and invariants**—never paste large diffs
 
 If the user has not already asked to launch immediately, let them adjust focus areas first.
 
-### 2. Launch Review Session
-Write the brief to a temp file outside the repository, launch, immediately delete the temp file, and hand off to the user per **User-driven handoff** above:
+### 2. Launch & Await Review Session
+Write the brief to a temp file outside the repository, launch, immediately delete the temp file, report the `tmux` attach command, and await completion per **Bounded-wait handoff** above:
 
 ```bash
 <skill-dir>/scripts/launch-review.sh \
@@ -48,14 +48,19 @@ Write the brief to a temp file outside the repository, launch, immediately delet
   [--model <provider/model>] \
   [--thinking <level>] \
   < <temporary-prompt-file>
+
+<skill-dir>/scripts/wait-review.sh \
+  --repo <repository> \
+  --session <unique-tmux-session> \
+  [--timeout 240]
 ```
 
 ### 3. Inspect & Calibrate Findings
-Only after the user notifies you that the reviewer is done (or explicitly asks you to check):
+Once `wait-review.sh` returns `Wait status: completed` (or the user explicitly asks you to check):
 
-1. Run `<skill-dir>/scripts/inspect-review.sh --repo <repository> --session <session>`.
+1. Review the output from `wait-review.sh` (or run `<skill-dir>/scripts/inspect-review.sh --repo <repository> --session <session>` if checking manually or needing deeper `--lines` scrollback).
 2. Check `Worktree integrity:` first. If it prints `WARNING: WORKTREE CHANGED SINCE LAUNCH`, inspect `git status` and `git diff` before proceeding.
-3. Read the persisted final response and pane transcript, and confirm the editor is idle.
+3. Read the persisted final response and pane tail, confirming the review turn completed cleanly.
 4. **Calibrate independently with a per-finding disposition:** Verify every finding against the actual code or plan. Do **not** dismiss a real bug out of optimism, and do **not** blindly adopt speculative or over-defensive suggestions. For each blocking finding, report an explicit disposition—**Accept** (with minimal fix), **Reject** (with direct code or test evidence), or **Trade-off** (concise decision for the user).
 
 ### 4. Close Session

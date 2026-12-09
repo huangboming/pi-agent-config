@@ -40,4 +40,4 @@ Delete the temporary prompt file immediately after the launcher returns.
 
 ## TUI Input Recovery
 
-If a follow-up instruction was partially submitted or garbled in the Pi TUI, do not layer another message on top of ambiguous state. Have the user rewind Pi to the last frozen checkpoint, reconfirm pane and worktree state, then invoke `scripts/send-followup.sh` once.
+If a follow-up instruction was partially submitted or garbled in the Pi TUI, do not layer another message on top of ambiguous state. Have the user clear the unsubmitted input or rewind Pi to the last frozen checkpoint, reconfirm pane and worktree state, then invoke `scripts/send-followup.sh` once (passing `--retry-unsubmitted` only when the prior prompt was cleared before ever reaching Pi).

@@ -175,6 +175,8 @@ tmux set-option -t "$session" @review_worktree_hash "$worktree_hash"
 tmux set-option -t "$session" @review_pi_session_id "$pi_session_id"
 tmux set-option -t "$session" @review_model "$model"
 tmux set-option -t "$session" @review_thinking "$thinking"
+tmux set-option -t "$session" @review_turn_cursor 0
+tmux set-option -t "$session" @review_turn_started_at "$(date +%s)"
 
 printf 'Started Pi adversarial review in tmux session %q.\n' "$session"
 printf 'Repository: %s\n' "$repo"

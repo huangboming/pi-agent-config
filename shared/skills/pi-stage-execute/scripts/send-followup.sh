@@ -4,10 +4,12 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  send-followup.sh --session NAME --prompt-file ABSOLUTE_PATH
+  send-followup.sh --session NAME --prompt-file ABSOLUTE_PATH [--retry-unsubmitted]
 
 Sends one literal instruction to an idle Pi tmux pane telling it to read the
-approved follow-up contract from a file. Keep the file until Pi returns
+approved follow-up contract from a file, advancing the turn cursor so
+wait-stage.sh tracks the new turn. Pass --retry-unsubmitted only after clearing
+garbled TUI input that was never submitted to Pi. Keep the file until Pi returns
 ready_for_review or blocked.
 EOF
 }
@@ -19,6 +21,7 @@ fail() {
 
 session=
 prompt_file=
+retry_unsubmitted=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -31,6 +34,10 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || fail "--prompt-file requires a path"
       prompt_file=$2
       shift 2
+      ;;
+    --retry-unsubmitted)
+      retry_unsubmitted=true
+      shift
       ;;
     -h|--help)
       usage
@@ -49,7 +56,7 @@ done
 [[ -f "$prompt_file" && -r "$prompt_file" ]] || fail "prompt file does not exist or is not readable: $prompt_file"
 [[ -s "$prompt_file" ]] || fail "prompt file is empty: $prompt_file"
 LC_ALL=C grep -q '[^[:space:]]' "$prompt_file" || fail "prompt file contains only whitespace: $prompt_file"
-for command_name in tmux ps awk; do
+for command_name in tmux jq ps awk wc tail; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command not found: $command_name"
 done
 tmux has-session -t "=$session" 2>/dev/null || fail "tmux session does not exist: $session"
@@ -65,6 +72,42 @@ pane_process=$(ps -p "$pane_pid" -o comm= 2>/dev/null | awk '{$1=$1; print}')
 [[ "$pane_process" == "pi" ]] || fail "tmux pane is not running Pi: $session (tmux command: $pane_command, process: ${pane_process:-unknown})"
 executor=$(tmux show-options -v -t "$session" @delegate_executor 2>/dev/null || true)
 [[ "$executor" == "pi" ]] || fail "tmux session is not marked as a delegated Pi stage: $session"
+pi_session_id=$(tmux show-options -v -t "$session" @delegate_pi_session_id 2>/dev/null || true)
+[[ -n "$pi_session_id" ]] || fail "tmux session lacks the Pi session ID"
+prev_cursor=$(tmux show-options -v -t "$session" @delegate_turn_cursor 2>/dev/null || printf '0')
+[[ "$prev_cursor" =~ ^[0-9]+$ ]] || prev_cursor=0
+
+session_root=${PI_CODING_AGENT_SESSION_DIR:-$HOME/.pi/agent/sessions}
+session_file=
+if [[ -d "$session_root" ]]; then
+  while IFS= read -r candidate; do
+    [[ -z "$session_file" ]] || fail "multiple Pi session files found for ID $pi_session_id"
+    session_file=$candidate
+  done < <(find "$session_root" -type f -name "*${pi_session_id}*.jsonl" -print 2>/dev/null)
+fi
+[[ -n "$session_file" && -f "$session_file" ]] || fail "no persisted Pi session file found yet for ID $pi_session_id"
+
+total_lines=$(wc -l < "$session_file" | tr -d '[:space:]')
+if (( total_lines <= prev_cursor )) && [[ "$retry_unsubmitted" != true ]]; then
+  fail "previous turn has not produced new session entries yet; wait for completion or pass --retry-unsubmitted after clearing unsubmitted TUI input"
+fi
+
+is_idle=$(jq -r -s '
+  [ .[] | select(.type == "message" and (.message | type == "object")) ] as $msgs |
+  ($msgs | last) as $last |
+  if ($msgs | length) > 0
+    and ($last.message.role == "assistant")
+    and (($last.message.stopReason // "") != "")
+    and (($last.message.stopReason // "") != "toolUse") then
+    "yes"
+  else
+    "no"
+  end
+' "$session_file" 2>/dev/null || printf 'no')
+[[ "$is_idle" == "yes" ]] || fail "Pi session is still mid-turn according to persisted session state: $session"
+
+tmux set-option -t "$session" @delegate_turn_cursor "$total_lines"
+tmux set-option -t "$session" @delegate_turn_started_at "$(date +%s)"
 
 instruction="Read $prompt_file completely and follow it as the approved follow-up contract. When finished, report ready_for_review or blocked and remain idle."
 tmux send-keys -t "$pane" -l "$instruction"

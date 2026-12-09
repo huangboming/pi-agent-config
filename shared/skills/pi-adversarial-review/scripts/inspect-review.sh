@@ -66,7 +66,7 @@ done
 [[ "$session" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$ ]] || fail "session must match [A-Za-z0-9][A-Za-z0-9_-]{0,79}"
 [[ "$lines" =~ ^[1-9][0-9]{0,3}$ ]] || fail "--lines must be an integer from 1 to 9999"
 
-for command_name in git tmux jq ps awk shasum; do
+for command_name in git tmux jq ps awk shasum tail; do
   command -v "$command_name" >/dev/null 2>&1 || fail "required command not found: $command_name"
 done
 
@@ -95,6 +95,8 @@ recorded_hash=$(tmux show-options -v -t "$session" @review_worktree_hash 2>/dev/
 pi_session_id=$(tmux show-options -v -t "$session" @review_pi_session_id 2>/dev/null || true)
 recorded_model=$(tmux show-options -v -t "$session" @review_model 2>/dev/null || true)
 recorded_thinking=$(tmux show-options -v -t "$session" @review_thinking 2>/dev/null || true)
+turn_cursor=$(tmux show-options -v -t "$session" @review_turn_cursor 2>/dev/null || printf '0')
+[[ "$turn_cursor" =~ ^[0-9]+$ ]] || turn_cursor=0
 [[ "$recorded_repo" == "$repo" ]] || fail "tmux repository metadata does not match: $recorded_repo"
 [[ -n "$pi_session_id" ]] || fail "tmux session lacks the Pi session ID"
 
@@ -123,19 +125,30 @@ printf 'Pane: %s (tmux command: %s, process: %s)\n' "$pane" "$pane_command" "$pa
 printf '%s\n' '--- Persisted Pi final response ---'
 if [[ -n "$session_file" ]]; then
   printf 'Session file: %s\n' "$session_file"
-  jq -rs '
-    [.[] | select(.type == "message" and .message.role == "assistant")] | last |
-    if . == null then
-      {status: "no_assistant_response"}
+  tail -n +"$((turn_cursor + 1))" "$session_file" | jq -rs '
+    [ .[] | select(.type == "message" and (.message | type == "object")) ] as $msgs |
+    ($msgs | last) as $last_msg |
+    ([ $msgs[] | select(.message.role == "assistant") ] | last) as $last_assistant |
+    if ($msgs | length) == 0 or $last_assistant == null then
+      {turnStatus: "running", status: "no_assistant_response"}
+    elif ($last_msg.message.role == "assistant")
+      and (($last_msg.message.stopReason // "") != "")
+      and (($last_msg.message.stopReason // "") != "toolUse") then
+      {
+        turnStatus: "completed",
+        provider: $last_assistant.message.provider,
+        model: $last_assistant.message.model,
+        stopReason: $last_assistant.message.stopReason,
+        text: ([ $last_assistant.message.content[]? | select(.type == "text") | .text ] | join("\n"))
+      }
     else
       {
-        provider: .message.provider,
-        model: .message.model,
-        stopReason: .message.stopReason,
-        text: ([.message.content[]? | select(.type == "text") | .text] | join("\n"))
+        turnStatus: "running",
+        lastMessageRole: ($last_msg.message.role // "unknown"),
+        lastAssistantStopReason: ($last_assistant.message.stopReason // null)
       }
     end
-  ' "$session_file"
+  '
 else
   printf 'No persisted session file found yet under %s\n' "$session_root"
 fi
