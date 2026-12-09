@@ -10,38 +10,38 @@ Launch an independent tester in an interactive Pi `tmux` session to exercise the
 
 ## Boundaries
 
-- **No source mutation:** [launch-test.sh](./scripts/launch-test.sh) injects [real-tester.md](./references/real-tester.md), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`), overridable via `--model` and `--thinking`.
-- **Isolated side effects & clean worktree:** Dirty worktrees, staged changes, and detached `HEAD` are allowed at launch. `launch-test.sh` hashes the worktree state at launch so `inspect-test.sh` detects accidental source edits or leftover untracked artifacts. Stateful checks should use temp directories, isolated `HOME`, ephemeral ports, and clean up spawned processes.
-- **Trusted repos only:** Pi has no built-in sandbox; run only in a trusted repository and state explicitly in the brief if any external/network/credentialed action is authorized.
-- **User-driven handoff (no polling):** After launching the test session, report the `tmux attach-session` command (and `tmux switch-client` if inside `tmux`) and end your turn immediately. Never poll `tmux`, run `inspect-test.sh`, `sleep`, or schedule timers to check progress—wait for the user to notify you (unless the user explicitly asks you to check).
+- **No source mutation:** [launch-test.sh](./scripts/launch-test.sh) injects [real-tester.md](./references/real-tester.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`), overridable via `--model` and `--thinking`.
+- **Isolated side effects & clean worktree:** Dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-test.sh` hashes the worktree so `inspect-test.sh` detects source edits or leftover artifacts; stateful checks use `/tmp`, isolated `HOME`, ephemeral ports, and clean up spawned processes.
+- **Trusted repos only:** Pi has no built-in sandbox; run only in trusted repositories and authorize any external, network, or credentialed actions explicitly in the plan.
+- **User-driven handoff (no polling):** After launching `tmux`, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) and end your turn immediately. Never poll `tmux`, run `inspect-test.sh`, `sleep`, or schedule timers until the user notifies you (or explicitly asks to check).
 
 ## Workflow
 
-### 1. Write a Lean Test Brief
-Give the tester **entry points, scenarios, isolation rules, and risks**—do not paste large files it can inspect directly via `read` or `git diff`, and omit author assumptions or trial-and-error history so the tester verifies behavior independently.
+### 1. Inspect Workspace & Approve Test Plan
+Inspect the repository diff, real entry points (build/start commands, binaries, CLI/HTTP/TUI interfaces), local runtime dependencies, and isolation constraints—never guess commands or environment setup.
+
+Present a concise, workspace-grounded test plan using the brief structure below (plus any manual-only or unauthorized blind spots) and wait for user approval or adjustments—unless the user already approved it and explicitly asked to launch immediately. Keep it lean: pointers and concrete scenarios only; omit large file contents, author assumptions, or trial-and-error history.
 
 ```markdown
 # Test target
 - Repository: <absolute path>
-- Change summary: <what changed and which entry points / binaries / services / UIs to exercise>
+- Change summary: <what changed and exact entry points / binaries / services / UIs to exercise>
 
-# Scenarios to verify
-1. <primary happy-path workflow through the real interface>
+# Approved scenarios (required baseline)
+1. <primary happy-path workflow and expected observable outcome>
 2. <edge case, invalid input, error message, or exit code>
 3. <state persistence, idempotence, or failure recovery if applicable>
 
 # Environment and isolation rules
-- <how to build/start the target, isolated HOME / temp dir / ephemeral port constraints>
+- <verified build/start commands, isolated HOME / temp dir / ephemeral port constraints, teardown rules>
 - <allowed vs forbidden side effects, external services, or credentials>
 
 # Specific risks to probe
 - <regressions, startup/shutdown behavior, or assumptions most likely to fail in real execution>
 ```
 
-If the user has not already asked to launch immediately, let them adjust scenarios or environment boundaries first.
-
 ### 2. Launch Test Session
-Write the brief to a temp file outside the repository, launch, and immediately delete the temp file:
+Once approved, write the brief to a temp file outside the repository, launch, immediately delete the temp file, and hand off to the user per **User-driven handoff** above:
 
 ```bash
 <skill-dir>/scripts/launch-test.sh \
@@ -51,8 +51,6 @@ Write the brief to a temp file outside the repository, launch, and immediately d
   [--thinking <level>] \
   < <temporary-prompt-file>
 ```
-
-Report the exact `tmux attach-session -t <session>` command (and `tmux switch-client -t <session>` if already inside `tmux`) so the user can watch live execution or intervene directly, then end your turn immediately. Do not poll `tmux`, set timers, or run `inspect-test.sh` until the user notifies you.
 
 ### 3. Inspect & Calibrate Findings
 Only after the user notifies you that the tester is done (or explicitly asks you to check):

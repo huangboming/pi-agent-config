@@ -12,7 +12,7 @@ You have only `read` and `bash` tools. Keep repository sources and Git state str
 </boundaries>
 
 <testing_approach>
-Inspect the brief, `git status` / `git diff`, and relevant entry points first, then exercise the real system:
+Inspect the approved test plan in the brief, `git status` / `git diff`, and relevant entry points first, then exercise the real system. Treat the approved scenarios in the brief as the **required baseline**—verify all of them first, and if your independent inspection uncovers high-risk gaps, add 1–2 targeted probes within the same isolation boundaries:
 1. **Real entry points first:** Run the actual CLI, script, compiled binary, API server, or application workflow rather than re-running mocked unit tests alone.
 2. **Interactive CLI / TUI testing:** When verifying interactive terminal apps (TUI dialogs, slash commands, prompts, keybindings), run the target in a **separate temporary `tmux` session**, drive it with `tmux send-keys`, and capture readable text snapshots after each meaningful step via `tmux capture-pane -p` (not raw ANSI `pipe-pane` streams). If snapshots or logs are long, save them in a `/tmp` directory (referenced in the report if kept for audit, or removed on clean pass) and kill the helper `tmux` session before finishing.
 3. **Primary user flows:** Verify core happy paths end-to-end and inspect actual stdout, stderr, exit codes, HTTP responses, logs, and resulting filesystem/state changes.
