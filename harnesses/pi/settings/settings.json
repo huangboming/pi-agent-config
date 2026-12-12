@@ -5,10 +5,10 @@
     "npm:@narumitw/pi-btw"
   ],
   "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.1-sol",
-  "defaultThinkingLevel": "xhigh",
+  "defaultModel": "gpt-6.3-astra",
+  "defaultThinkingLevel": "medium",
   "enabledModels": [
-    "openai-codex/gpt-6.1-sol",
+    "openai-codex/gpt-6.3-astra",
     "local-vllm/deepseek-v4.1-flash"
   ],
   "defaultTools": ["+codemode"],
