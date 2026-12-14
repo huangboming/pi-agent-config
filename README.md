@@ -14,7 +14,7 @@ shared/
 harnesses/
   pi/                    # Private Pi package, native settings and resources
   agy/                   # Native agy settings and quota statusline
-scripts/                 # Preview, installation, application and checks
+scripts/                 # Preview, installation, application, checks, and helpers
 ```
 
 Each `harnesses/<name>/resources.json` explicitly selects shared skills, MCP servers, and instruction fragments. Unselected resources are not loaded. Harness-specific resources remain native; sharing does not imply identical tool interfaces.
@@ -94,6 +94,28 @@ Secrets never belong in Git. Shared MCP headers can use a reference instead of a
 ```
 
 An `env` reference (environment variable name) is also supported. Store file-backed credentials as single-line regular `0600` files inside a `0700` `~/.config/agent-environment/credentials/` directory (for example `~/.config/agent-environment/credentials/vikunja-mcp`); do not put token values in source files or shell history.
+
+#### Vikunja Bot User token helper
+
+[`scripts/create-vikunja-bot-token.mjs`](scripts/create-vikunja-bot-token.mjs) (requires Node.js, no external dependencies) mints a least-privilege Vikunja MCP API token for a Bot User and writes it atomically to the `0600` credential file declared in [`shared/mcp/vikunja.json`](shared/mcp/vikunja.json) without echoing the token to stdout.
+
+Before running it, create a Bot User in Vikunja and share only the target project (for example `Work`) with **Read & Write** access (not Admin).
+
+```bash
+# Interactive owner login (prompts for password, and TOTP if 412 is returned)
+./scripts/create-vikunja-bot-token.mjs
+
+# Preview matched bot and permission payload without creating a token
+./scripts/create-vikunja-bot-token.mjs --dry-run
+
+# Reuse an existing owner JWT (for example from an OIDC browser session)
+pbpaste | ./scripts/create-vikunja-bot-token.mjs --jwt-stdin --bot bot-agent --expires-days 365
+```
+
+- Derives the Vikunja origin and default credential path (`~/.config/agent-environment/credentials/vikunja-mcp`) from [`shared/mcp/vikunja.json`](shared/mcp/vikunja.json); override with `--base-url` or `--output`.
+- Queries `/api/v2/routes` dynamically and selects only `mcp:access`, read-only project/view/bucket access, task bucket moves, task read/create/update (no delete), label read/create with task-label attach/detach, and append-only comment read/create (no comment update/delete).
+- Supports `--username`, `--jwt` (hidden prompt), `--jwt-stdin` / `VIKUNJA_JWT`, `--bot <username>` (auto-selected when only one bot exists), `--title`, `--expires-days` (default `365`), and `--no-write` (print token to stdout instead of writing a file).
+- After rotating the credential, reapply `./scripts/setup.sh --harness agy` and restart `agy` (Pi reads the credential file dynamically).
 
 Pi keeps dynamic file/environment references for requests. agy receives a resolved header in its **0600 local runtime file**, never in ownership records or output. Reapply after rotating agy credentials. When a reference is missing or has unsafe permissions, the corresponding MCP entry is disabled and setup prints a manual action; other resources can still be restored. Reapply after supplying the credential to enable the entry.
 
