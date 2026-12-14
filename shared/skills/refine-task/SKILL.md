@@ -31,7 +31,7 @@ Inspect the target repository before asking design questions:
 - Edge cases, blast radius, and compatibility constraints.
 
 ### 3. Align Decisions (Grill & Converge)
-Identify every unresolved branch in the design tree—outcome, in-scope vs. explicit non-goals, architectural trade-offs, failure modes, and delivery/testing expectations (note that `run-task` defaults to local task-branch commits without `git push`/PR unless `DoR`/`DoD` specifies PR delivery).
+Identify every unresolved branch in the design tree—outcome, in-scope vs. explicit non-goals, architectural trade-offs, failure modes, and delivery/testing expectations (note that `run-task` executes in an isolated local worktree and stops at `Wait for Review` without `git push`/PR; if PR delivery is agreed, it runs after review via `create-pr`).
 
 Interview the user (one dependent fork at a time, or batching 2–4 independent choices via an interactive question tool when available) with your recommended answer until all material ambiguities are resolved. If codebase evidence and the user's prompt already settle the design unambiguously for a small task, skip ceremonial questions and proceed to the preview.
 
@@ -41,7 +41,7 @@ Present the complete proposed Vikunja task in chat and wait for explicit user ap
 - **`description` (`format: "markdown"`):**
   - `## DoR` (`背景与目标`, `范围与非目标`, `关键决策与上下文`)
   - `## 设计方案` (concrete contracts, touch points, state/error invariants, and natural stage boundaries for multi-stage work; summarize and reference repository design doc paths instead of duplicating; omit only for trivial changes)
-  - `## DoD` (observable `- [ ]` deliverables plus exact verification commands; include PR delivery or live end-to-end test scenarios explicitly if agreed)
+  - `## DoD` (observable `- [ ]` deliverables plus exact verification commands; include PR delivery for post-review `create-pr` or live end-to-end test scenarios explicitly if agreed)
 
 ### 5. Persist to Vikunja & Stop
 Once the user confirms the preview:

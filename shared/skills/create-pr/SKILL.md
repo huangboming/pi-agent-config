@@ -9,7 +9,7 @@ Prepare and submit a clean, reviewable GitHub pull request—or sync an existing
 
 ## Hard Invariants
 
-- **Never PR from the default branch:** Confirm the current branch is a dedicated task branch (not `main`/`master`). If on the default branch or if unrelated dirty files exist, stop and report instead of mutating Git state silently.
+- **Never PR from the default branch:** Confirm the target is a dedicated task branch (not `main`/`master`). If invoked from a main checkout on `main`/`master` for a task branch checked out in a linked worktree (e.g., `<repo>/.agents/worktrees/<slug>` from `run-task`), run all branch checks, optional `CHANGELOG`/doc commits, and push commands inside that linked worktree without switching the main checkout's branch. Otherwise, if on the default branch or if unrelated dirty files exist in the target worktree, stop and report instead of mutating Git state silently.
 - **Repository instructions first:** Read the target repository's `AGENTS.md`, plus optional `.github/pull_request_template.md` and `.agents/create-pr.md` (if present), and inspect recent PR/commit history before preparing the PR so project-specific gates, target branches, templates, and doc requirements (e.g., `DESIGN.md`) are loaded on demand without bloating `AGENTS.md`.
 - **No duplicate PRs:** Check existing open PRs for the current branch (`gh pr list --head <branch>`) before proposing `gh pr create`.
 - **Explicit confirmation before remote mutations:** Never run `git push`, force-push, `gh pr create`, `gh pr edit`, or `gh pr merge` until the user approves the preview (unless the user already explicitly authorized immediate submission/merge in the request).

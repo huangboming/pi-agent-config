@@ -57,12 +57,12 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 - Once in `Doing`, code and tests are authoritative; update `## 设计方案` only when a material contract or scope decision changes, or when blocking/handing off to another session.
 
 ### Comments Contract (`format: "markdown"`, Append-Only)
-- **Role boundary**: `description` holds the current task contract (`## Blocked`, `## DoR`, optional `## 设计方案`, `## DoD`); `comments` hold the append-only execution timeline (stage checkpoints, session handoffs, review handoffs, and delivery receipts). Code and Git remain authoritative—always verify comment context against local `git status` and `HEAD` before acting on it.
+- **Role boundary**: `description` holds the current task contract (`## Blocked`, `## DoR`, optional `## 设计方案`, `## DoD`); `comments` hold the append-only execution timeline (stage checkpoints, session handoffs, review handoffs, review feedback, and delivery receipts). Code and Git remain authoritative—always verify comment context against local `git status` and `HEAD` before acting on it.
 - **Append-only**: Only read (`task_comments_list` or `tasks_read` with `expand: ["comments"]`) and append (`task_comments_create` with `format: "markdown"`). Never edit or delete existing comments.
 - **Stage Checkpoint / Handoff** (`**Stage Checkpoint**` or `**Handoff**`):
   ```markdown
   **Stage Checkpoint**
-  - **现场**：`<repo>` · branch `<branch>` · HEAD `<short-sha>`（worktree: clean / <未提交改动摘要>）
+  - **现场**：`<repo>` · branch `<branch>` · HEAD `<short-sha>`（worktree: `<path>`, clean / <未提交改动摘要>；无独立 worktree 时省略路径）
   - **已完成**：<本阶段落地内容或已满足的 DoD，附关键验证结果>
   - **下一步 / 未决**：<下一阶段起点或待确认项；无则省略>
   ```
@@ -72,11 +72,18 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 - **Review Handoff** (`**Ready for Review**`):
   ```markdown
   **Ready for Review**
-  - **代码定位**：`<repo>` · branch `<branch>` · HEAD `<short-sha>`（审阅：`git diff <base>...<branch>` 或 PR 链接）
+  - **代码定位**：`<repo>` · branch `<branch>` · HEAD `<short-sha>`（worktree: `<path>`；审阅：`git diff <base>...<branch>` 或 PR 链接）
   - **验证与自检**：`<已执行的验证命令与结果摘要>`；对抗审查：`<无阻塞问题 / 已修复 N 项 / 关键取舍>`
   - **审阅关注点**：<可选：核心改动路径、关键取舍或需人工确认的细节；无则省略>
   ```
   - Append directly (without preview confirmation) when handing off a completed, verified task from `Doing` into `Wait for Review` (or keeping it in `Doing` solely because `Wait for Review` is at `2/2`).
+- **Review Feedback** (`**Review Feedback**`):
+  ```markdown
+  **Review Feedback**
+  - **结论**：`changes_requested` / `blocked`（报告：`<repo>/.agents/reviews/<file>.md`，可选）
+  - **阻塞项**：<核心需修改问题摘要；无独立报告时写明具体改动点>
+  ```
+  - Appended only on explicit user request (e.g., when linking a [review](../review/SKILL.md) report or manual review feedback to a `Wait for Review` card). Keep the card in its current bucket until rework is explicitly pulled back into `Doing`.
 - **Delivery Receipt** (`**Delivered**`):
   ```markdown
   **Delivered**
@@ -110,14 +117,14 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
      - If the target task still has the `refined` label, remove it via `task_labels_delete`.
      - If the target task is coming from `Blocked`, remove the `## Blocked` section from its `description` via `tasks_update` (`format: "markdown"`).
      - Move the target task into `Doing` via `task_bucket_update`.
-     - Read recent comments via `task_comments_list` (`format: "markdown"`, `order_by: "desc"`, `per_page: 5`) or `tasks_read` (`format: "markdown"`, `expand: ["comments"]`). If a prior `**Stage Checkpoint**`, `**Handoff**`, or `**Ready for Review**` comment exists, use it as the resume starting point after verifying against local Git state.
+     - Read recent comments via `task_comments_list` (`format: "markdown"`, `order_by: "desc"`, `per_page: 5`) or `tasks_read` (`format: "markdown"`, `expand: ["comments"]`). If a prior `**Stage Checkpoint**`, `**Handoff**`, `**Ready for Review**`, or `**Review Feedback**` comment exists, use it as the resume/rework starting point after verifying against local Git state.
      - Adopt its `DoR`, `设计方案` (if present), and `DoD` as the active session task contract.
 4. **Resuming an active `Doing` task in a new session**: Read the `Doing` task's `description` and recent comments (`task_comments_list` with `format: "markdown"`, `order_by: "desc"`, `per_page: 5`), verify the latest checkpoint/handoff against local `git status` and `HEAD`, and continue from there without moving the card.
 
 ### 3. 提交待审 (Submit for Review -> `Wait for Review`)
 1. Confirm all `## DoD` deliverables, required validation commands, and quality checks have passed and the worktree is clean on the task branch. Do **not** check off `## DoD` items yet (`## DoD` sign-off happens upon user-accepted delivery).
 2. Remove any leftover `## Blocked` section from `description` via `tasks_update` (`format: "markdown"`, preserving `## DoR`, any `## 设计方案`, and `## DoD`).
-3. Append a concise `**Ready for Review**` comment via `task_comments_create` (`format: "markdown"`) recording the branch/`HEAD` diff locator, validation & review evidence, and optional review focus points.
+3. Append a concise `**Ready for Review**` comment via `task_comments_create` (`format: "markdown"`) recording the branch/`HEAD`/worktree diff locator, validation & review evidence, and optional review focus points.
 4. Check the `Wait for Review` bucket (`limit = 2`). If it holds fewer than 2 tasks (`< 2`), move the task into `Wait for Review` via `task_bucket_update`; if it is already full (`2/2`), keep the task in `Doing` and note in chat that `Wait for Review` is at capacity.
 
 ### 4. 阻塞挂起 (Block -> `Blocked`)

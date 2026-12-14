@@ -10,7 +10,7 @@ Run a rigorous, adversarial, read-only review directly in the current session (n
 ## Boundaries
 
 - **Read-only on repository code and Git state:** Never modify, create, or delete any repository file **except** writing the review report under `<target-repo>/.agents/reviews/`. Never run mutating Git commands (`add`, `commit`, `checkout`, `reset`, `stash`, `clean`), auto-fixing linters, or commands with external side effects.
-- **Target repository resolution:** Resolve `<target-repo>` to the reviewed repository's Git root (`git rev-parse --show-toplevel` of the target repo, or CWD when reviewing outside a Git repo). When invoked from a multi-repo parent directory (e.g., reviewing a PR in a child repo), write the report inside that target child repository's `.agents/reviews/` so downstream agents working in that repo can read it directly.
+- **Target repository resolution:** Resolve `<target-repo>` to the reviewed repository's main checkout (the parent directory of `git rev-parse --path-format=absolute --git-common-dir` for the target repo, or CWD when reviewing outside a Git repo). This ensures reviews run inside or against a linked worktree (e.g., `<main-repo>/.agents/worktrees/<slug>`) persist reports under `<main-repo>/.agents/reviews/` instead of dirtying the temporary worktree, and reviews invoked from a multi-repo parent directory write inside the reviewed child repo's `.agents/reviews/`.
 - **Worktree hygiene notice:** Check `git check-ignore -q .agents/reviews` in `<target-repo>`. If `.agents/reviews/` is not git-ignored, note in the chat summary that the saved report is untracked and should not be committed.
 
 ## Workflow
@@ -78,3 +78,5 @@ Do **not** paste the entire report into chat. Reply concisely in the user's lang
 2. **Report file:** Exact path to `<target-repo>/.agents/reviews/<filename>.md` (plus a short reminder if `.agents/reviews/` is untracked/not git-ignored).
 3. **Blocking summary:** One concise bullet per blocking finding (`<file>:<line>` — core issue), or `No blocking findings.`
 4. **Verification & blind spots:** One-line summary of checks run (or why skipped) and any major blind spot.
+
+**Optional Vikunja handoff (explicit request only):** Do **not** query or mutate Vikunja during routine reviews. Only when the user explicitly specifies a Vikunja card (e.g., `review #N`) or asks to attach the review to Vikunja, append a concise `**Review Feedback**` comment per [vikunja](../vikunja/SKILL.md) (`format: "markdown"`, recording the verdict, report file path, and blocking summary) without moving the card's bucket.
