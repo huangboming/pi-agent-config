@@ -1,12 +1,14 @@
 {
   "skills": [
     "commit",
+    "create-pr",
     "finish-task",
     "grill-me",
     "pi-adversarial-review",
     "pi-real-test",
     "pi-stage-execute",
     "refine-task",
+    "review",
     "run-task",
     "vikunja"
   ],

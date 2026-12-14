@@ -1,10 +1,12 @@
 {
   "skills": [
     "commit",
+    "create-pr",
     "finish-task",
     "pi-stage-execute",
     "pi-adversarial-review",
     "refine-task",
+    "review",
     "run-task",
     "vikunja"
   ],
