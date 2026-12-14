@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly DEFAULT_MODEL="openai-codex/gpt-6.1-sol"
-readonly DEFAULT_THINKING="xhigh"
+readonly DEFAULT_MODEL="openai-codex/gpt-6.3-astra"
+readonly DEFAULT_THINKING="medium"
 readonly READY_ATTEMPTS=100
 readonly READY_INTERVAL=0.1
 

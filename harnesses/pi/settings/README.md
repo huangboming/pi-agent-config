@@ -9,9 +9,9 @@ The non-`packages` entries in [`settings.json`](settings.json) are deeply merged
 | Setting | Managed value | Effect |
 | --- | --- | --- |
 | `defaultProvider` | `openai-codex` | Uses the ChatGPT subscription provider for new sessions. |
-| `defaultModel` | `gpt-6.1-sol` | Selects GPT-6.1 Sol for new sessions. |
-| `defaultThinkingLevel` | `xhigh` | Sets the default thinking level for new sessions. |
-| `enabledModels` | `openai-codex/gpt-6.1-sol`, `local-vllm/deepseek-v4.1-flash` | Defines the startup candidates and `Ctrl+P` model-cycling scope. |
+| `defaultModel` | `gpt-6.3-astra` | Selects GPT-6.3 Astra for new sessions. |
+| `defaultThinkingLevel` | `medium` | Sets the default thinking level for new sessions. |
+| `enabledModels` | `openai-codex/gpt-6.3-astra`, `local-vllm/deepseek-v4.1-flash` | Defines the startup candidates and `Ctrl+P` model-cycling scope. |
 
 CLI options and project settings can override these defaults. Per-model `modelThinkingLevels` entries take precedence over `defaultThinkingLevel`. Resuming an existing session restores its saved model and thinking level.
 

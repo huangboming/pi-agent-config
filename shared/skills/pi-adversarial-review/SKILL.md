@@ -1,7 +1,7 @@
 ---
 name: pi-adversarial-review
 description: Run a read-only adversarial review of diffs or plans via Pi (tmux). Never edits code.
-compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (default openai-codex/gpt-6.1-sol).
+compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (default openai-codex/gpt-6.3-astra).
 ---
 
 # Pi Adversarial Review
@@ -10,7 +10,7 @@ Launch an independent reviewer in an interactive Pi `tmux` session to challenge 
 
 ## Boundaries
 
-- **Read-only reviewer:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`; consider `--thinking high` for small, low-risk diffs when faster turnaround helps keep prompt caches warm), overridable via `--model` and `--thinking`.
+- **Read-only reviewer:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.3-astra` (`medium`), overridable via `--model` and `--thinking`.
 - **Dirty worktree friendly:** Unlike `pi-stage-execute`, dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-review.sh` hashes the worktree state at launch so `wait-review.sh` and `inspect-review.sh` detect any unexpected mutation.
 - **Trusted repos only:** Pi has no built-in sandbox; run only in a trusted repository.
 - **Bounded-wait handoff (no timer or ad-hoc polling):** After launching the review session, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) so the user can watch live if desired, then immediately run [wait-review.sh](./scripts/wait-review.sh) (default `--timeout 240`). `wait-review.sh` blocks locally with zero LLM turns, returns immediately with worktree integrity and the persisted final response on completion, or emits a compact 240s progress heartbeat (`Wait status: running`) that refreshes prompt cache warmth. Re-run `wait-review.sh` while progress advances (up to 4 windows / ~16m before pausing to inspect or consult the user; stop early and run `inspect-review.sh` if `Warning:` reports stalled session activity). Never schedule cron/timers, run `sleep`, or poll `tmux` / `inspect-review.sh` in a loop.

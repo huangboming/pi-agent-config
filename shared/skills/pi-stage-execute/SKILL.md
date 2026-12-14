@@ -1,7 +1,7 @@
 ---
 name: pi-stage-execute
 description: Delegate an approved implementation stage to Pi (tmux). Use only on explicit request; not for review.
-compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (default openai-codex/gpt-6.1-sol).
+compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (default openai-codex/gpt-6.3-astra).
 ---
 
 # Pi Stage Execute
@@ -21,7 +21,7 @@ Orchestrate bounded implementation through an interactive Pi executor while keep
 
 - **Explicit approval gates:** Obtain user approval before launching a stage, sending a follow-up/correction contract, advancing a checkpoint, closing Pi, or committing.
 - **Clean commit boundaries:** Every new commit stage starts on a non-detached branch with a clean worktree (`git status --short` empty, empty index, `HEAD == baseline`) and a fresh Pi session. Never stash, reset, or absorb unrelated changes to force cleanliness.
-- **Executor isolation:** [launch-stage.sh](./scripts/launch-stage.sh) injects [staged-executor.md](./references/staged-executor.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash,edit,write`, and defaults to `openai-codex/gpt-6.1-sol` (`xhigh`; consider `--thinking high` for small, bounded stages when faster turnaround helps keep prompt caches warm), overridable via `--model` and `--thinking`. Pi is not sandboxed—run only in a trusted repository.
+- **Executor isolation:** [launch-stage.sh](./scripts/launch-stage.sh) injects [staged-executor.md](./references/staged-executor.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash,edit,write`, and defaults to `openai-codex/gpt-6.3-astra` (`medium`), overridable via `--model` and `--thinking`. Pi is not sandboxed—run only in a trusted repository.
 - **Zero Git mutation by Pi:** The executor never commits, pushes, switches branches, or rewrites history.
 - **Bounded-wait handoff (no timer or ad-hoc polling):** After launching Pi or sending a follow-up, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) so the user can watch live if desired, then immediately run [wait-stage.sh](./scripts/wait-stage.sh) (default `--timeout 240`). `wait-stage.sh` blocks locally with zero LLM turns, returns immediately with repository checks and the persisted final response on completion, or emits a compact 240s progress heartbeat (`Wait status: running`) that refreshes prompt cache warmth. Re-run `wait-stage.sh` while progress advances (up to 4 windows / ~16m before pausing to inspect or consult the user; stop early and run `inspect-stage.sh` if `Warning:` reports stalled session activity). Never schedule cron/timers, run `sleep`, or poll `tmux` / `inspect-stage.sh` in a loop.
 - **Evidence over reports:** `wait-stage.sh` completion (or a user "done" message) triggers review; Pi's report never substitutes for inspecting the diff and rerunning required validation independently.
