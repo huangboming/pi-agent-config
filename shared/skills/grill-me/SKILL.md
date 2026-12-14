@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: Stress-test a plan or design via relentless one-by-one questioning until decisions converge ("grill me").
+description: Stress-test a non-Vikunja plan or design via relentless one-by-one questioning until decisions converge ("grill me"); use refine-task for Vikunja cards.
 ---
 
 Interview me relentlessly about every aspect of this plan until we reach a shared understanding. Walk down each branch of the design tree, resolving dependencies between decisions one-by-one. For each question, provide your recommended answer.
