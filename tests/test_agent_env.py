@@ -102,6 +102,9 @@ class EnvironmentTests(unittest.TestCase):
     def read(self, relative):
         return json.loads((self.home / relative).read_text())
 
+    def source_json(self, relative):
+        return json.loads((self.root / relative).read_text())
+
     def calls(self):
         path = self.home / "calls"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
@@ -125,19 +128,19 @@ class EnvironmentTests(unittest.TestCase):
         path.write_text(json.dumps(data))
 
     def test_preview_is_read_only_and_does_not_retrieve_secrets(self):
-        cred_path = (self.home / env.CREDENTIAL_DIR / "vikunja-mcp").resolve()
-        real_read_text = Path.read_text
-        def guarded_read_text(path_obj, *args, **kwargs):
-            if path_obj.resolve() == cred_path:
-                self.fail("Preview/check must not read credential file contents")
-            return real_read_text(path_obj, *args, **kwargs)
-        with patch.object(Path, "read_text", autospec=True, side_effect=guarded_read_text):
-            output = self.run_setup("--check", expected=1)
+        cred_path = self.home / env.CREDENTIAL_DIR / "vikunja-mcp"
+        # Invalid UTF-8 bytes would raise if preview/check opened and decoded the secret file.
+        cred_path.write_bytes(b"\xff\xfe")
+        cred_path.chmod(0o600)
+        output = self.run_setup("--check", expected=1)
         self.assertIn("INSTALL Pi package", output)
-        self.assertNotIn("test-only-secret", output)
         self.assertFalse((self.home / env.STATE_PATH).exists())
         self.assertFalse((self.home / ".pi").exists())
         self.assertFalse(any(call[1:2] == ["install"] for call in self.calls()))
+        error, _ = self.run_setup("--harness", "agy", "--yes", expected="error")
+        self.assertIn("Invalid UTF-8 credential", error)
+        self.write_credential()
+        self.assertNotIn("test-only-secret", self.run_setup("--check", expected=1))
 
     def test_package_detection_uses_resolved_local_paths(self):
         self.run_setup("--harness", "pi", "--yes")
@@ -172,43 +175,43 @@ class EnvironmentTests(unittest.TestCase):
 
     def test_fresh_restore_native_outputs_and_idempotence(self):
         self.run_setup("--yes")
+        pi_settings_decl = self.source_json("harnesses/pi/settings/settings.json")
+        pi_res = self.source_json("harnesses/pi/resources.json")
+        agy_res = self.source_json("harnesses/agy/resources.json")
+        pi_mcp_policy = self.source_json("harnesses/pi/settings/mcp.json")["vikunja"]
+        agy_mcp_policy = self.source_json("harnesses/agy/settings/mcp.json")["vikunja"]
+        shared_vikunja = self.source_json("shared/mcp/vikunja.json")
         pi = self.read(".pi/agent/settings.json")
-        self.assertEqual(pi["defaultModel"], "gpt-6.1-sol")
-        self.assertEqual(pi["packages"][-1], str(self.root / "harnesses/pi"))
-        self.assertEqual(pi["skills"], [str(self.root / "shared/skills" / name)
-                                        for name in ("commit", "finish-task", "grill-me", "pi-adversarial-review", "pi-real-test", "pi-stage-execute", "vikunja")])
+        self.assertEqual(pi["defaultModel"], pi_settings_decl["defaultModel"])
+        self.assertEqual(pi["packages"], pi_settings_decl["packages"] + [str(self.root / "harnesses/pi")])
+        self.assertEqual(pi["skills"], [str(self.root / "shared/skills" / name) for name in pi_res["skills"]])
         self.assertFalse((self.home / ".pi/agent/skills").exists())
         agy_skills = self.read(".gemini/config/skills.json")["entries"]
-        self.assertEqual(agy_skills, [{"path": str(self.root / "shared/skills" / name)}
-                                      for name in ("commit", "finish-task", "pi-stage-execute", "pi-adversarial-review", "vikunja")])
-        pi_instructions = (self.home / ".pi/agent/APPEND_SYSTEM.md").read_text()
-        self.assertIn("Collaboration:", pi_instructions)
-        self.assertIn("Engineering:", pi_instructions)
-        self.assertIn("Environment:", pi_instructions)
-        self.assertIn("Use tmux for long-running processes.", pi_instructions)
-        self.assertIn("Style and execution:", pi_instructions)
-        self.assertNotIn("Verification and calibration:", pi_instructions)
-        agy_instructions = (self.home / ".gemini/config/rules/agent-environment.md").read_text()
-        self.assertIn("Collaboration:", agy_instructions)
-        self.assertIn("Engineering:", agy_instructions)
-        self.assertIn("Environment:", agy_instructions)
-        self.assertNotIn("Use tmux for long-running processes.", agy_instructions)
-        self.assertIn("Verification and calibration:", agy_instructions)
-        self.assertNotIn("Style and execution:", agy_instructions)
+        expected_agy_skills = (
+            [{"path": str(p.parent)} for p in sorted((self.root / "harnesses/agy/skills").glob("*/SKILL.md"))]
+            + [{"path": str(self.root / "shared/skills" / name)} for name in agy_res["skills"]]
+        )
+        self.assertEqual(agy_skills, expected_agy_skills)
+        pi_parts = [(self.root / "shared/instructions" / f"{n}.md").read_text().strip() for n in pi_res["instructions"]]
+        if (self.root / "harnesses/pi/instructions.md").exists():
+            pi_parts.append((self.root / "harnesses/pi/instructions.md").read_text().strip())
+        self.assertEqual((self.home / ".pi/agent/APPEND_SYSTEM.md").read_text(),
+                         "\n\n".join(p for p in pi_parts if p) + "\n")
+        agy_parts = [(self.root / "shared/instructions" / f"{n}.md").read_text().strip() for n in agy_res["instructions"]]
+        if (self.root / "harnesses/agy/instructions.md").exists():
+            agy_parts.append((self.root / "harnesses/agy/instructions.md").read_text().strip())
+        self.assertEqual((self.home / ".gemini/config/rules/agent-environment.md").read_text(),
+                         "---\ntrigger: always_on\n---\n\n" + "\n\n".join(p for p in agy_parts if p) + "\n")
         pi_mcp = self.read(".pi/agent/mcp.json")["mcpServers"]["vikunja"]
-        self.assertEqual(pi_mcp["exposure"], "codemode")
+        for key, value in pi_mcp_policy.items():
+            self.assertEqual(pi_mcp[key], value)
         self.assertIn(f"$HOME/{env.CREDENTIAL_DIR}/vikunja-mcp", pi_mcp["headers"]["Authorization"])
         self.assertNotIn("test-only-secret", pi_mcp["headers"]["Authorization"])
         agy_mcp = self.read(".gemini/config/mcp_config.json")["mcpServers"]["vikunja"]
         self.assertEqual(agy_mcp["headers"]["Authorization"], "Bearer test-only-secret")
-        self.assertEqual(agy_mcp["timeoutSeconds"], 30)
-        self.assertEqual(agy_mcp["enabledTools"], [
-            "projects_list", "projects_read",
-            "tasks_list", "tasks_read", "tasks_create", "tasks_update",
-            "labels_list", "labels_create",
-            "find_action", "do_action",
-        ])
-        self.assertIn("url", agy_mcp)
+        for key, value in agy_mcp_policy.items():
+            self.assertEqual(agy_mcp[key], value)
+        self.assertEqual(agy_mcp["url"], shared_vikunja["url"])
         self.assertNotIn("serverUrl", agy_mcp)
         state = (self.home / env.STATE_PATH).read_text()
         self.assertNotIn("test-only-secret", state)
@@ -292,10 +295,11 @@ class EnvironmentTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text('{ // local\n "credential": "keep://secret", "sidekick": {}, "historian": {"omp": {"model": "keep",},}, }')
         self.run_setup("--harness", "pi", "--take-over", "--yes")
+        pi_settings_decl = self.source_json("harnesses/pi/settings/settings.json")
         data = self.read(".pi/agent/settings.json")
         self.assertFalse(data["terminal"]["showImages"])
-        self.assertTrue(data["terminal"]["showTerminalProgress"])
-        self.assertEqual(data["enabledModels"], ["openai-codex/gpt-6.1-sol", "local-vllm/deepseek-v4.1-flash"])
+        self.assertEqual(data["terminal"]["showTerminalProgress"], pi_settings_decl["terminal"]["showTerminalProgress"])
+        self.assertEqual(data["enabledModels"], pi_settings_decl["enabledModels"])
         self.assertIn({"source": "npm:unmanaged", "skills": []}, data["packages"])
         self.assertIn("~/personal-skills", data["skills"])
         self.assertNotIn("quietStartup", data)
@@ -311,8 +315,9 @@ class EnvironmentTests(unittest.TestCase):
         data["defaultModel"] = "changed locally"
         data["terminal"]["newSetting"] = "local"
         self.write(".pi/agent/settings.json", data)
+        expected_model = self.source_json("harnesses/pi/settings/settings.json")["defaultModel"]
         self.run_setup("--harness", "pi", "--yes")
-        self.assertEqual(self.read(".pi/agent/settings.json")["defaultModel"], "gpt-6.1-sol")
+        self.assertEqual(self.read(".pi/agent/settings.json")["defaultModel"], expected_model)
         path = self.root / "harnesses/pi/settings/settings.json"
         managed = json.loads(path.read_text())
         managed["terminal"]["newSetting"] = "repository"
@@ -334,8 +339,8 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(self.read(".pi/agent/settings.json")["skills"], ["~/unmanaged"])
         self.assertEqual(self.read(".pi/agent/mcp.json")["mcpServers"], {"unmanaged": {"command": "keep"}})
         self.assertEqual(self.read(".gemini/config/skills.json")["entries"], [])
-        self.assertNotIn("Collaboration:", (self.home / ".pi/agent/APPEND_SYSTEM.md").read_text())
-        self.assertIn("Style and execution:", (self.home / ".pi/agent/APPEND_SYSTEM.md").read_text())
+        self.assertEqual((self.home / ".pi/agent/APPEND_SYSTEM.md").read_text(),
+                         (self.root / "harnesses/pi/instructions.md").read_text().strip() + "\n")
         (self.root / "harnesses/pi/instructions.md").unlink()
         (self.root / "harnesses/agy/instructions.md").unlink()
         self.run_setup("--yes")
@@ -420,7 +425,7 @@ class EnvironmentTests(unittest.TestCase):
         self.assertIn(str(self.root / "harnesses/pi"), packages)
         self.assertIn("npm:unmanaged", packages)
         self.assertFalse(link.is_symlink())
-        self.assertIn("Collaboration:", link.read_text())
+        self.assertTrue(link.is_file() and link.read_text().strip())
 
     def test_invalid_declaration_fails_before_mutating_runtime(self):
         self.selected("agy", mcp=["../escape"])
@@ -461,13 +466,14 @@ class EnvironmentTests(unittest.TestCase):
         self.assertFalse((self.home / ".pi").exists())
 
     def test_failed_package_install_is_not_recorded_as_success_and_retries(self):
-        os.environ["FAIL_PACKAGE"] = "npm:pi-web-access"
+        failing = self.source_json("harnesses/pi/settings/settings.json")["packages"][0]
+        os.environ["FAIL_PACKAGE"] = failing
         self.run_setup("--harness", "pi", "--yes", expected="error")
         self.assertFalse((self.home / env.STATE_PATH).exists())
         del os.environ["FAIL_PACKAGE"]
         self.run_setup("--harness", "pi", "--yes", "--take-over")
         self.assertTrue((self.home / env.STATE_PATH).exists())
-        self.assertEqual(len([c for c in self.calls() if c[0:3] == ["pi", "install", "npm:pi-web-access"]]), 2)
+        self.assertEqual(len([c for c in self.calls() if c[0:3] == ["pi", "install", failing]]), 2)
 
     def test_shell_entry_point_with_mock_pi_and_isolated_home(self):
         if sys.platform != "darwin":
@@ -485,17 +491,32 @@ class EnvironmentTests(unittest.TestCase):
         self.assertFalse((self.home / env.STATE_PATH).exists())
 
     def test_installs_only_missing_selected_harness(self):
-        deployment = env.Deployment()
-        commands = []
-        present = set()
-        def install(url, shell, home):
-            commands.append(url)
-            present.add("agy")
-        with patch.object(env, "executable", side_effect=lambda name, home: "/fake/agy" if name in present else None), \
-             patch.object(env, "installer", side_effect=install), patch.object(env, "run_command"):
-            env.ensure_installed(self.home, ["agy"], {"agy": deployment})
-            env.ensure_installed(self.home, ["agy"], {"agy": deployment})
-        self.assertEqual(commands, ["https://antigravity.google/cli/install.sh"])
+        self.selected("agy", skills=["commit"])
+        (self.bin / "agy").unlink()
+        (self.bin / "pi").unlink()
+        curl = self.bin / "curl"
+        curl.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, pathlib, sys\n"
+            "home = pathlib.Path(os.environ['HOME'])\n"
+            "args = sys.argv[1:]\n"
+            "with (home / 'calls').open('a') as log:\n"
+            "    log.write(json.dumps(['curl', *args]) + '\\n')\n"
+            "out = pathlib.Path(args[args.index('-o') + 1])\n"
+            "out.write_text(\n"
+            "    'mkdir -p \"$HOME/.local/bin\" && '\n"
+            "    'printf \"#!/bin/sh\\\\necho 1.0.0\\\\n\" > \"$HOME/.local/bin/agy\" && '\n"
+            "    'chmod 755 \"$HOME/.local/bin/agy\"\\n'\n"
+            ")\n"
+        )
+        curl.chmod(0o755)
+        with patch.dict(os.environ, {"PATH": f"{self.bin}:/usr/bin:/bin"}):
+            self.run_setup("--harness", "agy", "--install-only", "--yes")
+            self.run_setup("--harness", "agy", "--install-only", "--yes")
+        curl_urls = [c[2] for c in self.calls() if c[0] == "curl"]
+        self.assertEqual(curl_urls, ["https://antigravity.google/cli/install.sh"])
+        self.assertTrue((self.home / ".local/bin/agy").is_file())
+        self.assertFalse((self.home / ".gemini").exists())
 
     def test_same_content_with_unsafe_permissions_is_repaired(self):
         self.run_setup("--yes")
@@ -539,14 +560,11 @@ class EnvironmentTests(unittest.TestCase):
         self.assertFalse(any(c[1:2] in (["remove"], ["uninstall"]) for c in self.calls()))
 
     def test_partial_failure_does_not_erase_completed_harness_ownership(self):
-        apply = env.apply_plan
-        def fail_agy(home, plan):
-            if ".gemini/antigravity-cli/statusline.sh" in plan.links:
-                raise env.EnvError("simulated write failure")
-            apply(home, plan)
-        with patch.object(env, "apply_plan", side_effect=fail_agy):
-            self.run_setup("--yes", expected="error")
+        # Preview inspects credential metadata only; multi-line content fails when agy materializes after pi succeeds.
+        self.write_credential(value="line1\nline2")
+        self.run_setup("--yes", expected="error")
         self.assertEqual(set(self.read(env.STATE_PATH)["harnesses"]), {"pi"})
+        self.write_credential()
         self.run_setup("--yes")
         self.assertEqual(set(self.read(env.STATE_PATH)["harnesses"]), {"pi", "agy"})
 
@@ -564,45 +582,37 @@ class EnvironmentTests(unittest.TestCase):
         self.assertIn("Configuration ready", self.run_setup("--check"))
 
     def test_agy_settings_and_permissions_preserve_unmanaged_rules_and_retract(self):
+        source = self.source_json("harnesses/agy/settings/settings.json")
+        existing_deny = source["permissions"]["deny"][0]
         self.write(".gemini/antigravity-cli/settings.json", {
             "trustedWorkspaces": ["/Users/example/project"],
             "permissions": {
-                "allow": ["command(make test)"],
-                "ask": ["command(npm publish)"],
-                "deny": ["command(sudo)"],
+                "allow": ["command(local-allow)"],
+                "ask": ["command(local-ask)"],
+                "deny": [existing_deny, "command(local-deny)"],
             },
         })
         error, output = self.run_setup("--harness", "agy", "--yes", expected="error")
         self.assertIn("Take over", error)
-        self.assertIn("permissions.deny[command(sudo)]", output)
+        self.assertIn(f"permissions.deny[{existing_deny}]", output)
         self.run_setup("--harness", "agy", "--yes", "--take-over")
         data = self.read(".gemini/antigravity-cli/settings.json")
-        self.assertEqual(data["agentMode"], "auto")
-        self.assertTrue(data["enableTerminalSandbox"])
-        self.assertTrue(data["allowNonWorkspaceAccess"])
-        self.assertEqual(data["pickerGrouping"], "grouped")
-        self.assertFalse(data["showFeedbackSurvey"])
+        for key, value in source.items():
+            if key != "permissions":
+                self.assertEqual(data[key], value)
         self.assertEqual(data["trustedWorkspaces"], ["/Users/example/project"])
-        self.assertEqual(data["permissions"]["allow"], ["command(make test)", "mcp(vikunja/*)"])
-        self.assertEqual(data["permissions"]["ask"], [
-            "command(npm publish)",
-            "command(git push)",
-            "command(git reset --hard)",
-            "command(git clean)",
-            "command(git checkout --)",
-            "command(git restore)",
-            "command(git branch -D)",
-        ])
-        self.assertEqual(data["permissions"]["deny"], ["command(sudo)", "command(rm -rf /)"])
+        self.assertEqual(data["permissions"]["allow"], ["command(local-allow)"] + source["permissions"]["allow"])
+        self.assertEqual(data["permissions"]["ask"], ["command(local-ask)"] + source["permissions"]["ask"])
+        self.assertEqual(data["permissions"]["deny"], ["command(local-deny)"] + source["permissions"]["deny"])
         settings_path = self.root / "harnesses/agy/settings/settings.json"
         managed = json.loads(settings_path.read_text())
         del managed["permissions"]["ask"]
         settings_path.write_text(json.dumps(managed))
         self.run_setup("--harness", "agy", "--yes")
         updated = self.read(".gemini/antigravity-cli/settings.json")
-        self.assertEqual(updated["permissions"]["ask"], ["command(npm publish)"])
-        self.assertEqual(updated["permissions"]["allow"], ["command(make test)", "mcp(vikunja/*)"])
-        self.assertEqual(updated["permissions"]["deny"], ["command(sudo)", "command(rm -rf /)"])
+        self.assertEqual(updated["permissions"]["ask"], ["command(local-ask)"])
+        self.assertEqual(updated["permissions"]["allow"], ["command(local-allow)"] + source["permissions"]["allow"])
+        self.assertEqual(updated["permissions"]["deny"], data["permissions"]["deny"])
 
     def test_agy_hooks_preserve_unmanaged_hooks_and_retract(self):
         self.write(".gemini/config/hooks.json", {
@@ -654,15 +664,17 @@ class EnvironmentTests(unittest.TestCase):
         self.run_setup("--harness", "pi", "--yes", expected="error")
 
     def test_existing_relative_discovery_reference_requires_takeover_not_duplication(self):
+        agy_skills = self.source_json("harnesses/agy/resources.json")["skills"]
+        native_count = len(list((self.root / "harnesses/agy/skills").glob("*/SKILL.md")))
         config = self.home / ".gemini/config"
         config.mkdir(parents=True)
         (config / "checkout").symlink_to(self.root, target_is_directory=True)
-        entry = {"path": "checkout/shared/skills/commit"}
+        entry = {"path": f"checkout/shared/skills/{agy_skills[0]}"}
         self.write(".gemini/config/skills.json", {"entries": [entry]})
         self.run_setup("--harness", "agy", "--yes", expected="error")
         self.run_setup("--harness", "agy", "--yes", "--take-over")
         entries = self.read(".gemini/config/skills.json")["entries"]
-        self.assertEqual(len(entries), 5)
+        self.assertEqual(len(entries), native_count + len(agy_skills))
         self.assertIn(entry, entries)
 
     def test_external_native_instructions_symlink_is_rejected(self):

@@ -599,12 +599,12 @@ def installer(url, shell, home):
         path = Path(directory) / "install.sh"
         run_command(["curl", "-fsSL", url, "-o", str(path)], home)
         # Piped stdout prevents the Pi installer from launching a model session.
-        process = subprocess.Popen([shell, str(path)], cwd=home, env=dict(os.environ, HOME=str(home)),
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        for line in process.stdout:
-            print(line, end="", flush=True)
-        if process.wait():
-            raise EnvError(f"Installer failed: {url}")
+        with subprocess.Popen([shell, str(path)], cwd=home, env=dict(os.environ, HOME=str(home)),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
+            for line in process.stdout:
+                print(line, end="", flush=True)
+            if process.wait():
+                raise EnvError(f"Installer failed: {url}")
 
 
 def ensure_installed(home, names, deployments):
