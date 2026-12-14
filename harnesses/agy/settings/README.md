@@ -65,7 +65,7 @@ The TPS hook reads the supplied `transcriptPath` (`transcript_full.jsonl` or `tr
 
 | Server | Managed policy | Purpose |
 | --- | --- | --- |
-| `vikunja` | `timeoutSeconds: 30`, `enabledTools` (10 tools: `projects_list`, `projects_read`, `tasks_list`, `tasks_read`, `tasks_create`, `tasks_update`, `labels_list`, `labels_create`, `find_action`, `do_action`) | Bounds call latency and exposes only the Kanban workflow tools while hiding destructive delete and admin tools. |
+| `vikunja` | `timeoutSeconds: 30`, `enabledTools` (12 tools: `projects_list`, `projects_read`, `tasks_list`, `tasks_read`, `tasks_create`, `tasks_update`, `task_comments_list`, `task_comments_create`, `labels_list`, `labels_create`, `find_action`, `do_action`) | Bounds call latency and exposes only Kanban workflow and append-only comment tools while hiding destructive edit/delete and admin tools. |
 
 ## Applying changes
 

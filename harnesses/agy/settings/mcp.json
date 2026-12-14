@@ -8,6 +8,8 @@
       "tasks_read",
       "tasks_create",
       "tasks_update",
+      "task_comments_list",
+      "task_comments_create",
       "labels_list",
       "labels_create",
       "find_action",

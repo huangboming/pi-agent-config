@@ -1,6 +1,6 @@
 ---
 name: vikunja
-description: Manage Vikunja Work Kanban tasks (DoR/DoD, commit, start, block, deliver).
+description: Manage Vikunja Work Kanban tasks (DoR/DoD, commit, start, checkpoints, block, deliver).
 ---
 
 Manage tasks on the user's Vikunja `Work` Kanban board across the full lifecycle: defining and committing tasks, starting work, handling blockers, and delivering completed work.
@@ -55,6 +55,28 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 - Keep a single source of truth: if the full spec already lives in a versioned repository document, summarize key points and reference the file path in `## 设计方案` instead of duplicating it verbatim.
 - Once in `Doing`, code and tests are authoritative; update `## 设计方案` only when a material contract or scope decision changes, or when blocking/handing off to another session.
 
+### Comments Contract (`format: "markdown"`, Append-Only)
+- **Role boundary**: `description` holds the current task contract (`## Blocked`, `## DoR`, optional `## 设计方案`, `## DoD`); `comments` hold the append-only execution timeline (stage checkpoints, session handoffs, and delivery receipts). Code and Git remain authoritative—always verify comment context against local `git status` and `HEAD` before acting on it.
+- **Append-only**: Only read (`task_comments_list` or `tasks_read` with `expand: ["comments"]`) and append (`task_comments_create` with `format: "markdown"`). Never edit or delete existing comments.
+- **Stage Checkpoint / Handoff** (`**Stage Checkpoint**` or `**Handoff**`):
+  ```markdown
+  **Stage Checkpoint**
+  - **现场**：`<repo>` · branch `<branch>` · HEAD `<short-sha>`（worktree: clean / <未提交改动摘要>）
+  - **已完成**：<本阶段落地内容或已满足的 DoD，附关键验证结果>
+  - **下一步 / 未决**：<下一阶段起点或待确认项；无则省略>
+  ```
+  - **Proactive trigger**: Append automatically after completing a substantive, verified stage in `Doing` (e.g., an approved/committed stage or clear milestone), when pausing/handing off across sessions, or when moving to `Blocked` with meaningful code or investigation progress worth preserving.
+  - **Anti-noise rule**: Never post per tool call, per minor edit, or during trial-and-error. For a single-stage task completed and delivered in one pass, skip intermediate checkpoints and write only the delivery comment.
+  - Post directly at these lifecycle boundaries without a separate preview confirmation, and briefly note the posted comment in chat.
+- **Delivery Receipt** (`**Delivered**`):
+  ```markdown
+  **Delivered**
+  - **交付定位**：<PR 编号/链接或 commit `<short-sha>`（`<branch>` → `<default-branch>`）>
+  - **验证证据**：`<实际执行的验证命令与结果摘要>`
+  - **关键取舍 / 遗留**：<可选：重要 review 结论或刻意延后的范围；无则省略>
+  ```
+  - Append during delivery alongside checking off `## DoD` and moving the task to `Delivered`. Do not duplicate durable repository guidance that belongs in `AGENTS.md`.
+
 ## Lifecycle Workflows
 
 ### 1. 定稿入库 (Create or Refine -> `Inbox` [`refined`])
@@ -77,16 +99,20 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
      - If the target task still has the `refined` label, remove it via `task_labels_delete`.
      - If the target task is coming from `Blocked`, remove the `## Blocked` section from its `description` via `tasks_update` (`format: "markdown"`).
      - Move the target task into `Doing` via `task_bucket_update`.
+     - Read recent comments via `task_comments_list` (`format: "markdown"`, `order_by: "desc"`, `per_page: 5`) or `tasks_read` (`format: "markdown"`, `expand: ["comments"]`). If a prior `**Stage Checkpoint**` or `**Handoff**` comment exists, use it as the resume starting point after verifying against local Git state.
      - Adopt its `DoR`, `设计方案` (if present), and `DoD` as the active session task contract.
+4. **Resuming an active `Doing` task in a new session**: Read the `Doing` task's `description` and recent comments (`task_comments_list` with `format: "markdown"`, `order_by: "desc"`, `per_page: 5`), verify the latest checkpoint/handoff against local `git status` and `HEAD`, and continue from there without moving the card.
 
 ### 3. 阻塞挂起 (Block -> `Blocked`)
 1. Require a concrete blocker reason (ask the user if not yet stated).
 2. Check the `Blocked` bucket (`limit = 2`). If it already holds 2 tasks, list them and ask how to free a slot before proceeding.
 3. Prepend or update the `## Blocked` section at the top of `description` via `tasks_update` (`format: "markdown"`, preserving `## DoR`, any `## 设计方案`, and `## DoD`), then move the task into `Blocked` via `task_bucket_update`.
+4. If substantive code or investigation progress exists, append a concise `**Handoff**` comment via `task_comments_create` (`format: "markdown"`) capturing the current Git state, completed work, and resume step.
 
 ### 4. 完成交付 (Deliver -> `Delivered`)
 1. Update the task's `description` via `tasks_update` (`format: "markdown"`) to mark completed `## DoD` items as `- [x]` and remove any leftover `## Blocked` section (preserving `## DoR` and any `## 设计方案`).
 2. Move the task into `Delivered` via `task_bucket_update` (which automatically marks `done = true` on the server).
+3. Append a concise `**Delivered**` comment via `task_comments_create` (`format: "markdown"`) with the PR/commit locator, executed verification evidence, and any key trade-offs or deferred follow-ups.
 
 ## MCP Access
 
@@ -107,6 +133,8 @@ These are service operation names, not client-specific tool names. The exposed i
 | Create a task | `tasks_create` | `project`, `title`, `description`, `format: "markdown"` |
 | Update a task | `tasks_update` | `task`, changed `title` and/or `description`, `format: "markdown"` |
 | Move a task | `task_bucket_update` | `project`, `view`, `bucket` (destination ID), `task_id` |
+| List task comments | `task_comments_list` | `task`, `format: "markdown"`, optional `order_by: "desc"`, `per_page` |
+| Append a task comment | `task_comments_create` | `task`, `comment`, `format: "markdown"` |
 | Find or create the `refined` label | `labels_list` / `labels_create` | Use the discovered schema; resolve the label by name before creating it |
 | Attach the label | `task_labels_create` | `task`, `label_id` |
 | Remove the label | `task_labels_delete` | `task`, `label` (not `label_id`) |
