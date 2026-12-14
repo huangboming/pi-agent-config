@@ -42,7 +42,7 @@ Narrow terminals hide project/branch first, then shorten/drop the model, then hi
 | --- | --- | --- |
 | `permissions.deny` | `command(sudo)`, `command(rm -rf /)` | Hard-block privilege escalation and root deletion even in `auto` mode. |
 | `permissions.ask` | `command(git push)`, `command(git reset --hard)`, `command(git clean)`, `command(git checkout --)`, `command(git restore)`, `command(git branch -D)` | Always require explicit confirmation for remote pushes, destructive Git worktree operations, and forced branch deletion. |
-| `permissions.allow` | `mcp(vikunja/*)` | Auto-allow calls to the `vikunja` MCP server without per-call prompts; available tools remain restricted by `enabledTools` in [`mcp.json`](mcp.json). |
+| `permissions.allow` | `mcp(vikunja/*)` | Auto-allow calls to the `vikunja` MCP server without per-call prompts; `enabledTools` in [`mcp.json`](mcp.json) limits directly exposed tools, while `do_action` permissions are enforced server-side by the scoped Bot User token ([`create-vikunja-bot-token.mjs`](../../../scripts/create-vikunja-bot-token.mjs)). |
 
 Unmanaged local "Always Allow" approvals accumulated via the CLI stay intact because `permissions.*` arrays are merged by member.
 
@@ -65,7 +65,7 @@ The TPS hook reads the supplied `transcriptPath` (`transcript_full.jsonl` or `tr
 
 | Server | Managed policy | Purpose |
 | --- | --- | --- |
-| `vikunja` | `timeoutSeconds: 30`, `enabledTools` (12 tools: `projects_list`, `projects_read`, `tasks_list`, `tasks_read`, `tasks_create`, `tasks_update`, `task_comments_list`, `task_comments_create`, `labels_list`, `labels_create`, `find_action`, `do_action`) | Bounds call latency and exposes only Kanban workflow and append-only comment tools while hiding destructive edit/delete and admin tools. |
+| `vikunja` | `timeoutSeconds: 30`, `enabledTools` (12 tools: `projects_list`, `projects_read`, `tasks_list`, `tasks_read`, `tasks_create`, `tasks_update`, `task_comments_list`, `task_comments_create`, `labels_list`, `labels_create`, `find_action`, `do_action`) | Bounds call latency and narrows directly exposed tools to Kanban workflow and append-only comment operations. Because `do_action` can invoke any server-authorized action and `mcp(vikunja/*)` is auto-allowed, destructive edit/delete and admin restrictions depend on the least-privilege Bot User token minted by [`create-vikunja-bot-token.mjs`](../../../scripts/create-vikunja-bot-token.mjs)—do not substitute a full-access personal token. |
 
 ## Applying changes
 
