@@ -101,7 +101,7 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 1. Inspect the `Work` Kanban buckets (`project_view_buckets_tasks_list` with `format: "markdown"`).
 2. Locate the target task (from `Commit to do`, `Wait for Review` for review rework, `Blocked`, or user selection). If the task lacks `DoR`/`DoD`, run `refine-task` (or Workflow 1) to draft and confirm its `description` first.
 3. Check the `Doing` bucket (`limit = 1`):
-   - **If `Doing` already has a task (`1/1`)**: Do not move the new task yet. Show the current `Doing` task and ask the user whether to move the existing task to:
+   - **If `Doing` already has a task (`1/1`)**: If the user already specified both the disposition/blocker for the active `Doing` task and the next task to pull (e.g., move current `Doing` to `Blocked` with a stated reason, then pull `#N`), execute that swap in one sequence (verify destination WIP `< limit`, update `## Blocked` + append `**Handoff**` if substantive progress exists, move the active task out, then proceed to move the new task into `Doing`). Otherwise, do not move the new task yet—show the current `Doing` task and ask the user whether to move the existing task to:
      1. `Wait for Review` (if complete and verified),
      2. `Blocked` (and ask for the blocker reason),
      3. `Delivered`, or
@@ -127,10 +127,11 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 4. If substantive code or investigation progress exists, append a concise `**Handoff**` comment via `task_comments_create` (`format: "markdown"`) capturing the current Git state, completed work, and resume step.
 
 ### 5. 完成交付 (Deliver -> `Delivered`)
-1. Locate the accepted task (typically in `Wait for Review` after user code review, or in `Doing`).
+1. Locate the accepted task (typically in `Wait for Review` after user code review, or in `Doing`). **Never move a PR-backed task to `Delivered` merely because a PR was opened**—wait until the PR is merged or delivery is explicitly accepted (use `Wait for Review` or `Blocked` while awaiting merge).
 2. Update the task's `description` via `tasks_update` (`format: "markdown"`) to mark completed `## DoD` items as `- [x]` and remove any leftover `## Blocked` section (preserving `## DoR` and any `## 设计方案`).
 3. Move the task into `Delivered` via `task_bucket_update` (which automatically marks `done = true` on the server).
 4. Append a concise `**Delivered**` comment via `task_comments_create` (`format: "markdown"`) with the PR/commit locator, executed verification evidence, and any key trade-offs or deferred follow-ups.
+5. **Retroactive backfill (`Delivered` / `"done"` or `Doing`)**: When the user asks to record an unlinked completed task directly in `Delivered` (including shorthand `"done"`) or an already-underway task directly in `Doing`, preview the concise `title` and `description` (`## DoR`, checked `## DoD` if already delivered) for confirmation first, then create it, move it to the target bucket (respecting `Doing` WIP=1), and append a `**Delivered**` comment if delivered.
 
 ## MCP Access
 
@@ -138,7 +139,7 @@ Use the connected Vikunja MCP server through the current harness's tool interfac
 
 1. Discover the available Vikunja tools and inspect their input schemas. Match the operations below to the exposed tools; use their actual names rather than guessing a namespaced name.
 2. Use directly exposed operations such as `tasks_create` and `tasks_update` when available. For operations not directly exposed, call `find_action` with the exact `action` name to obtain its full input schema, then invoke `do_action` with that `action` and an `arguments` object matching the returned schema.
-3. Resolve project, view, bucket, task, and label IDs from current server data. Do not assume names are IDs or reuse IDs from a different server. Inspect the current board before moving tasks and respect the WIP limits above.
+3. Resolve project, view, bucket, task, and label IDs from current server data. Do not assume names are IDs or reuse IDs from a different server. When the user references `#N` or `任务 N` on `Work`, resolve `N` against the task's project-scoped `index`/`identifier` from `project_view_buckets_tasks_list` rather than passing `N` directly as the global `task` `id` (fall back to global `id` only if no `Work` `index` matches, and confirm if ambiguous). Always report tasks as `#<index> (ID <id>)` in chat and comments. Inspect the current board before moving tasks and respect the WIP limits above.
 4. If the server, a required discovery tool or operation, or authorization is unavailable, report what is missing and ask the user to enable or authorize it. Do not bypass MCP by extracting credentials or inventing a REST fallback.
 
 ### Operation Reference

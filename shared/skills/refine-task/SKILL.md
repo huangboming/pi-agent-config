@@ -11,8 +11,8 @@ Bridge a raw Vikunja card or rough idea into a decision-complete, execution-read
 
 - **Read-only on the repository:** Inspect code, Git history, tests, and documentation freely, but never edit repository files, create branches, or run destructive commands during refinement.
 - **Explore before asking:** If a question can be answered by reading the codebase, `AGENTS.md`, tests, Git log, or the Vikunja board, inspect it directly instead of asking the user.
-- **Relentless, high-signal alignment:** Walk down genuine product, architectural, scope, and verification decisions one focused question at a time (batching only truly independent choices when an interactive question tool is available). For every question, provide a recommended option and its material trade-off.
-- **Vikunja contract compliance:** Follow [vikunja](../vikunja/SKILL.md) for title formatting, Markdown `description` structure (`format: "markdown"`), single-source-of-truth rules, and MCP access. **Never create or update a Vikunja card before the user approves the full preview in chat.**
+- **Relentless, high-signal alignment:** Walk down genuine product, architectural, scope, and verification decisions with a recommended option and material trade-off for each question. Ask dependent questions one at a time; when an interactive question tool (such as `questionnaire` or `ask_question`) is available, batch 2–4 genuinely independent decisions instead of running many single-question turns.
+- **Vikunja contract compliance:** Follow [vikunja](../vikunja/SKILL.md) for title formatting, Markdown `description` structure (`format: "markdown"`), single-source-of-truth rules, and MCP access. **Never create or update a Vikunja card—or attach the `refined` label—before Q&A converges and the user approves the full preview in chat.** When the user asks to both record a new idea and refine it in one flow, run exploration and Q&A first, then preview and persist the refined card once (no separate raw-card preview round-trip).
 
 ## Workflow
 
@@ -33,10 +33,10 @@ Inspect the target repository before asking design questions:
 ### 3. Align Decisions (Grill & Converge)
 Identify every unresolved branch in the design tree—outcome, in-scope vs. explicit non-goals, architectural trade-offs, failure modes, and delivery/testing expectations (note that `run-task` defaults to local task-branch commits without `git push`/PR unless `DoR`/`DoD` specifies PR delivery).
 
-Interview the user one decision fork at a time with your recommended answer until all material ambiguities are resolved. If codebase evidence and the user's prompt already settle the design unambiguously for a small task, skip ceremonial questions and proceed to the preview.
+Interview the user (one dependent fork at a time, or batching 2–4 independent choices via an interactive question tool when available) with your recommended answer until all material ambiguities are resolved. If codebase evidence and the user's prompt already settle the design unambiguously for a small task, skip ceremonial questions and proceed to the preview.
 
 ### 4. Preview Proposed Task Contract
-Present the complete proposed Vikunja task in chat and wait for explicit user approval or adjustments:
+Present the complete proposed Vikunja task in chat and wait for explicit user approval or adjustments (if codebase exploration shows the scope is too large for one coherent execution task, propose splitting it into an ordered sequence of focused cards with explicit prerequisite/dependency links in each `## DoR`, and preview the set together):
 - **`title`:** `<项目>：<动作> + <对象/范围> + <目标或结果>`
 - **`description` (`format: "markdown"`):**
   - `## DoR` (`背景与目标`, `范围与非目标`, `关键决策与上下文`)
@@ -45,7 +45,7 @@ Present the complete proposed Vikunja task in chat and wait for explicit user ap
 
 ### 5. Persist to Vikunja & Stop
 Once the user confirms the preview:
-1. **New idea or `Inbox` card:** Create (`tasks_create`) or update (`tasks_update`) the card in `Work` with `format: "markdown"`, ensure the **`refined`** label is attached (`labels_list`/`labels_create` + `task_labels_create`), and keep it in **`Inbox`** by default.
+1. **New idea or `Inbox` card (single or split set):** Create (`tasks_create`) or update (`tasks_update`) each approved card in `Work` with `format: "markdown"`, attach the **`refined`** label (`labels_list`/`labels_create` + `task_labels_create`) only now after approval, and keep it in **`Inbox`** by default.
 2. **Card already in `Commit to do`:** Update `title` and `description` in place (`tasks_update`, `format: "markdown"`), keeping it in `Commit to do` without attaching `refined`.
 3. **Explicit scheduling request only:** Move an `Inbox` card into `Commit to do` (`task_bucket_update`, verifying `Commit to do` holds `< 3` tasks and removing `refined` via `task_labels_delete`) **only** if the user explicitly asked to schedule/commit it now.
 4. Report the card ID, final title, and current bucket concisely, then **stop**—do not start implementation unless explicitly asked to run the task.
