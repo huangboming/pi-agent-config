@@ -30,6 +30,7 @@ SKILL_DEPENDENCIES = {
     "pi-stage-execute": ("tmux", "jq", "pi"),
     "pi-adversarial-review": ("tmux", "jq", "pi"),
     "pi-real-test": ("tmux", "jq", "pi"),
+    "run-task": ("tmux", "jq", "pi"),
 }
 DELETE = object()
 MISSING = object()

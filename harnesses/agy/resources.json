@@ -4,6 +4,8 @@
     "finish-task",
     "pi-stage-execute",
     "pi-adversarial-review",
+    "refine-task",
+    "run-task",
     "vikunja"
   ],
   "mcp": [

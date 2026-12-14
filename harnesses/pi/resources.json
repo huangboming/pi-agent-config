@@ -6,6 +6,8 @@
     "pi-adversarial-review",
     "pi-real-test",
     "pi-stage-execute",
+    "refine-task",
+    "run-task",
     "vikunja"
   ],
   "mcp": [

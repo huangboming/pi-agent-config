@@ -1,9 +1,9 @@
 ---
 name: vikunja
-description: Manage Vikunja Work Kanban tasks (DoR/DoD, commit, start, checkpoints, block, deliver).
+description: Manage Vikunja Work Kanban tasks (DoR/DoD, commit, start, checkpoints, review, block, deliver).
 ---
 
-Manage tasks on the user's Vikunja `Work` Kanban board across the full lifecycle: defining and committing tasks, starting work, handling blockers, and delivering completed work.
+Manage tasks on the user's Vikunja `Work` Kanban board across the full lifecycle: defining and committing tasks, starting work, recording checkpoints, submitting for code review, handling blockers, and delivering completed work.
 
 ## Board Model & Invariants (`Work`)
 
@@ -13,7 +13,8 @@ Unless the user explicitly specifies another Vikunja project (`Inbox`, `Blog`, `
 | :--- | :--- | :---: | :--- |
 | **Inbox** | Unlabeled (`title` only) = raw idea; labeled **`refined`** = refined with `DoR`/`DoD`, awaiting selection into `Commit to do` | None | Raw capture and refined backlog |
 | **Commit to do** | Actionable `title` + Markdown `description` with `## DoR` and `## DoD` (no `refined` label); selected by the user | **3** | User-selected and committed to execute |
-| **Doing** | Has `DoR` and `DoD`; only one active task allowed | **1** | Actively in progress |
+| **Doing** | Has `DoR` and `DoD`; only one active task allowed | **1** | Actively in progress (implementation or review rework) |
+| **Wait for Review** | Implemented and verified by the Agent (no `## Blocked` section), with a `**Ready for Review**` comment | **2** | Agent execution complete; awaiting user code review |
 | **Blocked** | Top-level `## Blocked` section in `description` stating the blocker | **2** | Paused on a concrete dependency or issue |
 | **Delivered** | Completed `## DoD` items checked (`- [x]`); moving here sets `done = true` | None | Delivered and verified |
 
@@ -31,7 +32,7 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 
 ```markdown
 ## Blocked
-- <仅在处于 Blocked 列时存在：写明具体阻塞原因与解除条件；移回 Doing 或 Delivered 时移除此段>
+- <仅在处于 Blocked 列时存在：写明具体阻塞原因与解除条件；移回 Doing、Wait for Review 或 Delivered 时移除此段>
 
 ## DoR
 - **背景与目标**：<为什么要做 / 解决什么问题>
@@ -56,7 +57,7 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 - Once in `Doing`, code and tests are authoritative; update `## 设计方案` only when a material contract or scope decision changes, or when blocking/handing off to another session.
 
 ### Comments Contract (`format: "markdown"`, Append-Only)
-- **Role boundary**: `description` holds the current task contract (`## Blocked`, `## DoR`, optional `## 设计方案`, `## DoD`); `comments` hold the append-only execution timeline (stage checkpoints, session handoffs, and delivery receipts). Code and Git remain authoritative—always verify comment context against local `git status` and `HEAD` before acting on it.
+- **Role boundary**: `description` holds the current task contract (`## Blocked`, `## DoR`, optional `## 设计方案`, `## DoD`); `comments` hold the append-only execution timeline (stage checkpoints, session handoffs, review handoffs, and delivery receipts). Code and Git remain authoritative—always verify comment context against local `git status` and `HEAD` before acting on it.
 - **Append-only**: Only read (`task_comments_list` or `tasks_read` with `expand: ["comments"]`) and append (`task_comments_create` with `format: "markdown"`). Never edit or delete existing comments.
 - **Stage Checkpoint / Handoff** (`**Stage Checkpoint**` or `**Handoff**`):
   ```markdown
@@ -68,6 +69,14 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
   - **Proactive trigger**: Append automatically after completing a substantive, verified stage in `Doing` (e.g., an approved/committed stage or clear milestone), when pausing/handing off across sessions, or when moving to `Blocked` with meaningful code or investigation progress worth preserving.
   - **Anti-noise rule**: Never post per tool call, per minor edit, or during trial-and-error. For a single-stage task completed and delivered in one pass, skip intermediate checkpoints and write only the delivery comment.
   - Post directly at these lifecycle boundaries without a separate preview confirmation, and briefly note the posted comment in chat.
+- **Review Handoff** (`**Ready for Review**`):
+  ```markdown
+  **Ready for Review**
+  - **代码定位**：`<repo>` · branch `<branch>` · HEAD `<short-sha>`（审阅：`git diff <base>...<branch>` 或 PR 链接）
+  - **验证与自检**：`<已执行的验证命令与结果摘要>`；对抗审查：`<无阻塞问题 / 已修复 N 项 / 关键取舍>`
+  - **审阅关注点**：<可选：核心改动路径、关键取舍或需人工确认的细节；无则省略>
+  ```
+  - Append directly (without preview confirmation) when handing off a completed, verified task from `Doing` into `Wait for Review` (or keeping it in `Doing` solely because `Wait for Review` is at `2/2`).
 - **Delivery Receipt** (`**Delivered**`):
   ```markdown
   **Delivered**
@@ -80,39 +89,48 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 ## Lifecycle Workflows
 
 ### 1. 定稿入库 (Create or Refine -> `Inbox` [`refined`])
+*(For codebase-grounded design exploration and interactive decision alignment from a raw card or idea, use `refine-task`.)*
 1. **Preview first**: Draft the proposed `title` and Markdown `description` (`## DoR`, optional `## 设计方案`, and `## DoD`) in the chat and ask the user to confirm. **Never write the task to Vikunja before user confirmation.**
-2. **Write & label in `Inbox`**: After confirmation:
-   - Create a new task in `Work` (`tasks_create` with `format: "markdown"`, which places it in `Inbox`), or update the existing `Inbox` task (`tasks_update` with `format: "markdown"`).
-   - Attach the **`refined`** label via `task_labels_create` (resolving or creating the `refined` label via `labels_list`/`labels_create`) if not already present.
-   - Keep the task in `Inbox`; do **not** move it into `Commit to do` unless the user explicitly asks to commit it.
+2. **Write & label**: After confirmation:
+   - Create a new task in `Work` (`tasks_create` with `format: "markdown"`, which places it in `Inbox`), or update the existing task (`tasks_update` with `format: "markdown"`).
+   - If the task is in `Inbox`, attach the **`refined`** label via `task_labels_create` (resolving or creating `refined` via `labels_list`/`labels_create`) if not already present, and keep it in `Inbox`; do **not** move it into `Commit to do` unless the user explicitly asks to commit it. (If updating a task already in `Commit to do`, keep it in `Commit to do` without attaching `refined`.)
    - When the user explicitly asks to move a task into `Commit to do`, verify `Commit to do` has fewer than 3 tasks (`< 3`), move it via `task_bucket_update`, and remove its `refined` label via `task_labels_delete`.
 
-### 2. 拉取开工 (Start -> `Doing`)
+### 2. 拉取开工 (Start or Rework -> `Doing`)
+*(For end-to-end autonomous execution through `Wait for Review`, use `run-task`.)*
 1. Inspect the `Work` Kanban buckets (`project_view_buckets_tasks_list` with `format: "markdown"`).
-2. Locate the target task (from `Commit to do`, `Blocked`, or user selection). If the task lacks `DoR`/`DoD`, run Workflow 1 to draft and confirm its `description` first.
+2. Locate the target task (from `Commit to do`, `Wait for Review` for review rework, `Blocked`, or user selection). If the task lacks `DoR`/`DoD`, run `refine-task` (or Workflow 1) to draft and confirm its `description` first.
 3. Check the `Doing` bucket (`limit = 1`):
    - **If `Doing` already has a task (`1/1`)**: Do not move the new task yet. Show the current `Doing` task and ask the user whether to move the existing task to:
-     1. `Blocked` (and ask for the blocker reason),
-     2. `Delivered`, or
-     3. `Commit to do`.
+     1. `Wait for Review` (if complete and verified),
+     2. `Blocked` (and ask for the blocker reason),
+     3. `Delivered`, or
+     4. `Commit to do`.
    - **Once `Doing` is empty (`0/1`)**:
      - If the target task still has the `refined` label, remove it via `task_labels_delete`.
      - If the target task is coming from `Blocked`, remove the `## Blocked` section from its `description` via `tasks_update` (`format: "markdown"`).
      - Move the target task into `Doing` via `task_bucket_update`.
-     - Read recent comments via `task_comments_list` (`format: "markdown"`, `order_by: "desc"`, `per_page: 5`) or `tasks_read` (`format: "markdown"`, `expand: ["comments"]`). If a prior `**Stage Checkpoint**` or `**Handoff**` comment exists, use it as the resume starting point after verifying against local Git state.
+     - Read recent comments via `task_comments_list` (`format: "markdown"`, `order_by: "desc"`, `per_page: 5`) or `tasks_read` (`format: "markdown"`, `expand: ["comments"]`). If a prior `**Stage Checkpoint**`, `**Handoff**`, or `**Ready for Review**` comment exists, use it as the resume starting point after verifying against local Git state.
      - Adopt its `DoR`, `设计方案` (if present), and `DoD` as the active session task contract.
 4. **Resuming an active `Doing` task in a new session**: Read the `Doing` task's `description` and recent comments (`task_comments_list` with `format: "markdown"`, `order_by: "desc"`, `per_page: 5`), verify the latest checkpoint/handoff against local `git status` and `HEAD`, and continue from there without moving the card.
 
-### 3. 阻塞挂起 (Block -> `Blocked`)
+### 3. 提交待审 (Submit for Review -> `Wait for Review`)
+1. Confirm all `## DoD` deliverables, required validation commands, and quality checks have passed and the worktree is clean on the task branch. Do **not** check off `## DoD` items yet (`## DoD` sign-off happens upon user-accepted delivery).
+2. Remove any leftover `## Blocked` section from `description` via `tasks_update` (`format: "markdown"`, preserving `## DoR`, any `## 设计方案`, and `## DoD`).
+3. Append a concise `**Ready for Review**` comment via `task_comments_create` (`format: "markdown"`) recording the branch/`HEAD` diff locator, validation & review evidence, and optional review focus points.
+4. Check the `Wait for Review` bucket (`limit = 2`). If it holds fewer than 2 tasks (`< 2`), move the task into `Wait for Review` via `task_bucket_update`; if it is already full (`2/2`), keep the task in `Doing` and note in chat that `Wait for Review` is at capacity.
+
+### 4. 阻塞挂起 (Block -> `Blocked`)
 1. Require a concrete blocker reason (ask the user if not yet stated).
 2. Check the `Blocked` bucket (`limit = 2`). If it already holds 2 tasks, list them and ask how to free a slot before proceeding.
 3. Prepend or update the `## Blocked` section at the top of `description` via `tasks_update` (`format: "markdown"`, preserving `## DoR`, any `## 设计方案`, and `## DoD`), then move the task into `Blocked` via `task_bucket_update`.
 4. If substantive code or investigation progress exists, append a concise `**Handoff**` comment via `task_comments_create` (`format: "markdown"`) capturing the current Git state, completed work, and resume step.
 
-### 4. 完成交付 (Deliver -> `Delivered`)
-1. Update the task's `description` via `tasks_update` (`format: "markdown"`) to mark completed `## DoD` items as `- [x]` and remove any leftover `## Blocked` section (preserving `## DoR` and any `## 设计方案`).
-2. Move the task into `Delivered` via `task_bucket_update` (which automatically marks `done = true` on the server).
-3. Append a concise `**Delivered**` comment via `task_comments_create` (`format: "markdown"`) with the PR/commit locator, executed verification evidence, and any key trade-offs or deferred follow-ups.
+### 5. 完成交付 (Deliver -> `Delivered`)
+1. Locate the accepted task (typically in `Wait for Review` after user code review, or in `Doing`).
+2. Update the task's `description` via `tasks_update` (`format: "markdown"`) to mark completed `## DoD` items as `- [x]` and remove any leftover `## Blocked` section (preserving `## DoR` and any `## 设计方案`).
+3. Move the task into `Delivered` via `task_bucket_update` (which automatically marks `done = true` on the server).
+4. Append a concise `**Delivered**` comment via `task_comments_create` (`format: "markdown"`) with the PR/commit locator, executed verification evidence, and any key trade-offs or deferred follow-ups.
 
 ## MCP Access
 
