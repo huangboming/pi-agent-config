@@ -1,6 +1,6 @@
 ---
 name: vikunja
-description: Manage Vikunja Work Kanban tasks (DoR/DoD, commit, start, checkpoints, review, block, deliver).
+description: Manage Vikunja Work Kanban tasks (read/load context, DoR/DoD, commit, start, checkpoints, review, block, deliver).
 ---
 
 Manage tasks on the user's Vikunja `Work` Kanban board across the full lifecycle: defining and committing tasks, starting work, recording checkpoints, submitting for code review, handling blockers, and delivering completed work.
@@ -95,6 +95,13 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
 
 ## Lifecycle Workflows
 
+### Read-Only Context Load vs. Execution Boundary (`拉取 / 查看 / 同步上下文`)
+- **Pulling/loading a card is strictly read-only by default.** When the user asks to pull, fetch, load, or view a task (e.g., `"从 vikunja 拉取 #N"`, `"拉取 #N"`, `"看看 #N"`, `"加载 #N 上下文"`) without an explicit instruction to move it or start coding, **do not move the card, mutate Vikunja, edit repository files, or start executing**—even if the card is already in `Doing` with a complete `## DoR`, `## 设计方案`, and `## DoD`:
+  1. Read the card's current bucket, `description`, and recent comments (`task_comments_list` with `format: "markdown"`, `order_by: "desc"`, `per_page: 5`, or `tasks_read` with `expand: ["comments"]`).
+  2. If comments reference a branch, commit, or worktree, run read-only Git inspection (`git status`, `HEAD`, `git worktree list`) to verify the local state.
+  3. Summarize the card's status, contract, latest checkpoint/handoff/review feedback, and local Git state in chat, then **stop and wait for the user's explicit next instruction** (e.g., discuss, refine, move to `Doing`, implement interactively, or run `run-task`).
+- Only mutate board state (Workflow 2) or begin editing code when the user explicitly asks to start, claim, continue execution, or rework the task (e.g., `"开始做 #N"`, `"继续执行 #N"`, `"移入 Doing"`, or invoking `run-task`).
+
 ### 1. 定稿入库 (Create or Refine -> `Inbox` [`refined`])
 *(For codebase-grounded design exploration and interactive decision alignment from a raw card or idea, use `refine-task`.)*
 1. **Preview first**: Draft the proposed `title` and Markdown `description` (`## DoR`, optional `## 设计方案`, and `## DoD`) in the chat and ask the user to confirm. **Never write the task to Vikunja before user confirmation.**
@@ -103,12 +110,12 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
    - If the task is in `Inbox`, attach the **`refined`** label via `task_labels_create` (resolving or creating `refined` via `labels_list`/`labels_create`) if not already present, and keep it in `Inbox`; do **not** move it into `Commit to do` unless the user explicitly asks to commit it. (If updating a task already in `Commit to do`, keep it in `Commit to do` without attaching `refined`.)
    - When the user explicitly asks to move a task into `Commit to do`, verify `Commit to do` has fewer than 3 tasks (`< 3`), move it via `task_bucket_update`, and remove its `refined` label via `task_labels_delete`.
 
-### 2. 拉取开工 (Start or Rework -> `Doing`)
-*(For end-to-end autonomous execution through `Wait for Review`, use `run-task`.)*
+### 2. 开工与返工 (Start or Rework -> `Doing`)
+*(Enter this workflow only on an explicit user request to move a card into `Doing`, start/continue execution, or start rework—not on read-only `"拉取/查看 #N"` requests. For end-to-end autonomous execution through `Wait for Review`, use `run-task` only when explicitly requested.)*
 1. Inspect the `Work` Kanban buckets (`project_view_buckets_tasks_list` with `format: "markdown"`).
 2. Locate the target task (from `Commit to do`, `Wait for Review` for review rework, `Blocked`, or user selection). If the task lacks `DoR`/`DoD`, run `refine-task` (or Workflow 1) to draft and confirm its `description` first.
 3. Check the `Doing` bucket (`limit = 1`):
-   - **If `Doing` already has a task (`1/1`)**: If the user already specified both the disposition/blocker for the active `Doing` task and the next task to pull (e.g., move current `Doing` to `Blocked` with a stated reason, then pull `#N`), execute that swap in one sequence (verify destination WIP `< limit`, update `## Blocked` + append `**Handoff**` if substantive progress exists, move the active task out, then proceed to move the new task into `Doing`). Otherwise, do not move the new task yet—show the current `Doing` task and ask the user whether to move the existing task to:
+   - **If `Doing` already has a task (`1/1`)**: If the user already specified both the disposition/blocker for the active `Doing` task and the next task to start (e.g., move current `Doing` to `Blocked` with a stated reason, then start `#N`), execute that swap in one sequence (verify destination WIP `< limit`, update `## Blocked` + append `**Handoff**` if substantive progress exists, move the active task out, then proceed to move the new task into `Doing`). Otherwise, do not move the new task yet—show the current `Doing` task and ask the user whether to move the existing task to:
      1. `Wait for Review` (if complete and verified),
      2. `Blocked` (and ask for the blocker reason),
      3. `Delivered`, or
@@ -118,8 +125,8 @@ Always pass `format: "markdown"` when reading, creating, or updating task descri
      - If the target task is coming from `Blocked`, remove the `## Blocked` section from its `description` via `tasks_update` (`format: "markdown"`).
      - Move the target task into `Doing` via `task_bucket_update`.
      - Read recent comments via `task_comments_list` (`format: "markdown"`, `order_by: "desc"`, `per_page: 5`) or `tasks_read` (`format: "markdown"`, `expand: ["comments"]`). If a prior `**Stage Checkpoint**`, `**Handoff**`, `**Ready for Review**`, or `**Review Feedback**` comment exists, use it as the resume/rework starting point after verifying against local Git state.
-     - Adopt its `DoR`, `设计方案` (if present), and `DoD` as the active session task contract.
-4. **Resuming an active `Doing` task in a new session**: Read the `Doing` task's `description` and recent comments (`task_comments_list` with `format: "markdown"`, `order_by: "desc"`, `per_page: 5`), verify the latest checkpoint/handoff against local `git status` and `HEAD`, and continue from there without moving the card.
+     - Adopt its `DoR`, `设计方案` (if present), and `DoD` as the active session task contract. If the user only asked to move the card into `Doing` (without asking to begin implementation), summarize the starting state and wait before modifying code.
+4. **Resuming an active `Doing` task in a new session (explicit resume/continue request only)**: Read the `Doing` task's `description` and recent comments (`task_comments_list` with `format: "markdown"`, `order_by: "desc"`, `per_page: 5`), verify the latest checkpoint/handoff against local `git status` and `HEAD`, and resume execution from there without moving the card. If the user only asked to pull or inspect the card, follow the Read-Only Context Load rule above and stop.
 
 ### 3. 提交待审 (Submit for Review -> `Wait for Review`)
 1. Confirm all `## DoD` deliverables, required validation commands, and quality checks have passed and the worktree is clean on the task branch. Do **not** check off `## DoD` items yet (`## DoD` sign-off happens upon user-accepted delivery).
