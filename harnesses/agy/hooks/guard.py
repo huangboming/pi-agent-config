@@ -33,6 +33,7 @@ SENSITIVE_HOME_DIRS = (
     ".aws",
     ".gnupg",
     ".kube",
+    ".config/agent-environment/credentials",
 )
 SENSITIVE_HOME_FILES = (
     ".netrc",

@@ -25,10 +25,7 @@ name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 with (home / "calls").open("a") as log:
     log.write(json.dumps([name, *args]) + "\n")
-if name == "security":
-    if os.environ.get("KEYCHAIN_PRESENT", "1") != "1": sys.exit(44)
-    print(os.environ.get("TEST_SECRET", "test-only-secret") if "-w" in args else "credential metadata")
-elif name == "pi" and args and args[0] == "list":
+if name == "pi" and args and args[0] == "list":
     settings = home / ".pi/agent/settings.json"
     data = json.loads(settings.read_text()) if settings.exists() else {}
     print("User packages:")
@@ -73,12 +70,11 @@ class EnvironmentTests(unittest.TestCase):
         self.bin = base / "bin"
         self.home.mkdir()
         self.bin.mkdir()
-        for name in ("pi", "agy", "security", "tmux", "jq", "brew"):
+        for name in ("pi", "agy", "tmux", "jq", "brew"):
             path = self.bin / name
             path.write_text(f"#!{sys.executable}\n" + STUB)
             path.chmod(0o755)
-        self.environment = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
-                                TEST_SECRET="test-only-secret", KEYCHAIN_PRESENT="1")
+        self.environment = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
         self.environment.pop("PI_CODING_AGENT_DIR", None)
         self.environment.pop("PI_MANAGED_INSTALL_ROOT", None)
         self.patch = patch.dict(os.environ, self.environment, clear=True)
@@ -86,6 +82,16 @@ class EnvironmentTests(unittest.TestCase):
         self.addCleanup(self.patch.stop)
         self.addCleanup(setattr, env, "ROOT", ROOT)
         env.ROOT = self.root
+        self.write_credential()
+
+    def write_credential(self, name="vikunja-mcp", value="test-only-secret", *, dir_mode=0o700, file_mode=0o600):
+        directory = self.home / env.CREDENTIAL_DIR
+        directory.mkdir(parents=True, exist_ok=True)
+        directory.chmod(dir_mode)
+        path = directory / name
+        path.write_text(value + "\n" if value else "", encoding="utf-8")
+        path.chmod(file_mode)
+        return path
 
     def write(self, relative, value):
         path = self.home / relative
@@ -119,12 +125,19 @@ class EnvironmentTests(unittest.TestCase):
         path.write_text(json.dumps(data))
 
     def test_preview_is_read_only_and_does_not_retrieve_secrets(self):
-        output = self.run_setup("--check", expected=1)
+        cred_path = (self.home / env.CREDENTIAL_DIR / "vikunja-mcp").resolve()
+        real_read_text = Path.read_text
+        def guarded_read_text(path_obj, *args, **kwargs):
+            if path_obj.resolve() == cred_path:
+                self.fail("Preview/check must not read credential file contents")
+            return real_read_text(path_obj, *args, **kwargs)
+        with patch.object(Path, "read_text", autospec=True, side_effect=guarded_read_text):
+            output = self.run_setup("--check", expected=1)
         self.assertIn("INSTALL Pi package", output)
         self.assertNotIn("test-only-secret", output)
         self.assertFalse((self.home / env.STATE_PATH).exists())
         self.assertFalse((self.home / ".pi").exists())
-        self.assertFalse(any(call[1:2] == ["install"] or "-w" in call for call in self.calls()))
+        self.assertFalse(any(call[1:2] == ["install"] for call in self.calls()))
 
     def test_package_detection_uses_resolved_local_paths(self):
         self.run_setup("--harness", "pi", "--yes")
@@ -184,7 +197,8 @@ class EnvironmentTests(unittest.TestCase):
         self.assertNotIn("Style and execution:", agy_instructions)
         pi_mcp = self.read(".pi/agent/mcp.json")["mcpServers"]["vikunja"]
         self.assertEqual(pi_mcp["exposure"], "codemode")
-        self.assertIn("security find-generic-password", pi_mcp["headers"]["Authorization"])
+        self.assertIn(f"$HOME/{env.CREDENTIAL_DIR}/vikunja-mcp", pi_mcp["headers"]["Authorization"])
+        self.assertNotIn("test-only-secret", pi_mcp["headers"]["Authorization"])
         agy_mcp = self.read(".gemini/config/mcp_config.json")["mcpServers"]["vikunja"]
         self.assertEqual(agy_mcp["headers"]["Authorization"], "Bearer test-only-secret")
         self.assertEqual(agy_mcp["timeoutSeconds"], 30)
@@ -350,18 +364,51 @@ class EnvironmentTests(unittest.TestCase):
         self.run_setup("--harness", "agy", "--yes", expected="error")
         self.assertEqual(set(self.read(env.STATE_PATH)["harnesses"]), {"pi"})
 
-    def test_missing_credentials_disable_only_that_service_and_recover(self):
-        os.environ["KEYCHAIN_PRESENT"] = "0"
+    def test_missing_or_unsafe_credentials_disable_only_that_service_and_recover(self):
+        cred = self.home / env.CREDENTIAL_DIR / "vikunja-mcp"
+        cred.unlink()
         output = self.run_setup("--yes")
         self.assertIn("MANUAL", output)
         self.assertFalse(self.read(".pi/agent/mcp.json")["mcpServers"]["vikunja"]["enabled"])
         self.assertTrue(self.read(".gemini/config/mcp_config.json")["mcpServers"]["vikunja"]["disabled"])
         self.run_setup("--check", expected=1)
-        os.environ["KEYCHAIN_PRESENT"] = "1"
+        # Unsafe file or directory permissions refuse secret extraction and stay disabled.
+        self.write_credential(file_mode=0o644)
+        output = self.run_setup("--yes")
+        self.assertIn("chmod", output)
+        self.assertTrue(self.read(".gemini/config/mcp_config.json")["mcpServers"]["vikunja"]["disabled"])
+        self.assertEqual(self.read(".gemini/config/mcp_config.json")["mcpServers"]["vikunja"]["headers"]["Authorization"], "")
+        self.write_credential(dir_mode=0o755, file_mode=0o600)
+        self.run_setup("--check", expected=1)
+        # Valid 0700 dir + 0600 file recovers cleanly.
+        self.write_credential(dir_mode=0o700, file_mode=0o600)
         self.run_setup("--yes")
         self.assertNotIn("enabled", self.read(".pi/agent/mcp.json")["mcpServers"]["vikunja"])
         self.assertNotIn("disabled", self.read(".gemini/config/mcp_config.json")["mcpServers"]["vikunja"])
         self.run_setup("--check")
+
+    def test_symlink_or_multiline_credential_is_rejected(self):
+        cred = self.home / env.CREDENTIAL_DIR / "vikunja-mcp"
+        cred.unlink()
+        outside = self.home / "outside-secret"
+        outside.write_text("secret\n")
+        outside.chmod(0o600)
+        cred.symlink_to(outside)
+        error, _ = self.run_setup("--yes", expected="error")
+        self.assertIn("regular file", error)
+        cred.unlink()
+        cred.write_text("line1\nline2\n")
+        cred.chmod(0o600)
+        error, _ = self.run_setup("--harness", "agy", "--yes", expected="error")
+        self.assertIn("single non-empty line", error)
+        self.write_credential()
+        vikunja = self.root / "shared/mcp/vikunja.json"
+        vikunja.write_text(json.dumps({
+            "url": "https://vikunja.example/mcp",
+            "headers": {"Authorization": {"keychain": "vikunja-mcp", "prefix": "Bearer "}},
+        }))
+        error, _ = self.run_setup("--yes", expected="error")
+        self.assertIn("invalid credential reference", error)
 
     def test_old_package_registration_and_broken_instruction_link_migrate(self):
         self.write(".pi/agent/settings.json", {"packages": [str(self.root), "npm:unmanaged"]})
@@ -505,15 +552,16 @@ class EnvironmentTests(unittest.TestCase):
 
     def test_credential_rotation_never_enters_state_or_output(self):
         self.run_setup("--yes")
-        os.environ["TEST_SECRET"] = "rotated-test-secret"
+        self.write_credential(value="rotated-test-secret")
+        dynamic = self.read(".pi/agent/mcp.json")["mcpServers"]["vikunja"]["headers"]["Authorization"]
+        resolved = subprocess.run(["sh", "-c", dynamic[1:]], env=dict(os.environ), capture_output=True, text=True)
+        self.assertEqual(resolved.returncode, 0)
+        self.assertEqual(resolved.stdout, "Bearer rotated-test-secret")
         output = self.run_setup("--yes")
         self.assertNotIn("rotated-test-secret", output)
         self.assertNotIn("rotated-test-secret", (self.home / env.STATE_PATH).read_text())
         self.assertEqual(self.read(".gemini/config/mcp_config.json")["mcpServers"]["vikunja"]["headers"]["Authorization"], "Bearer rotated-test-secret")
-        dynamic = self.read(".pi/agent/mcp.json")["mcpServers"]["vikunja"]["headers"]["Authorization"]
-        resolved = subprocess.run(["sh", "-c", dynamic[1:]], env=dict(os.environ), capture_output=True, text=True)
-        self.assertEqual(resolved.returncode, 0)
-        self.assertEqual(resolved.stdout.strip(), "Bearer rotated-test-secret")
+        self.assertIn("Configuration ready", self.run_setup("--check"))
 
     def test_agy_settings_and_permissions_preserve_unmanaged_rules_and_retract(self):
         self.write(".gemini/antigravity-cli/settings.json", {

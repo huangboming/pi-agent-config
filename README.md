@@ -38,7 +38,7 @@ cd pi-agent-config
 
 Installation uses the official [Pi](https://pi.dev/install.sh) and [agy](https://antigravity.google/cli/install.sh) installers. Missing `tmux` and `jq` (required by the selected Pi tmux skills and agy statusline) are installed through Homebrew; if needed, setup offers the official Homebrew installer. Native installers may request macOS authorization, install Node.js for Pi, and configure shell PATH. Start a new terminal afterward and complete any PATH instructions printed by the installer. Unattended Pi installation requires a supported Node.js/npm already available if its native installer cannot open a terminal.
 
-**Preview (`--check` or the pre-confirmation plan) does not install or write configuration and never retrieves Keychain secret values.** It may inspect credential availability and run `pi list --no-approve` to identify missing packages. Config values are not printed.
+**Preview (`--check` or the pre-confirmation plan) does not install or write configuration and never reads credential file contents.** It may inspect credential availability/permissions and run `pi list --no-approve` to identify missing packages. Config values are not printed.
 
 ### Confirmation and ownership
 
@@ -89,13 +89,13 @@ Secrets never belong in Git. Shared MCP headers can use a reference instead of a
 
 ```json
 {
-  "Authorization": {"keychain": "vikunja-mcp", "prefix": "Bearer "}
+  "Authorization": {"credential": "vikunja-mcp", "prefix": "Bearer "}
 }
 ```
 
-An `env` reference (environment variable name) is also supported. Add the Vikunja generic-password credential through Keychain Access with service `vikunja-mcp`, or supply your own reference; do not put token values in source files or shell history.
+An `env` reference (environment variable name) is also supported. Store file-backed credentials as single-line regular `0600` files inside a `0700` `~/.config/agent-environment/credentials/` directory (for example `~/.config/agent-environment/credentials/vikunja-mcp`); do not put token values in source files or shell history.
 
-Pi keeps dynamic Keychain/environment references for requests. agy receives a resolved header in its **0600 local runtime file**, never in ownership records or output. Reapply after rotating agy credentials. When a reference is missing, the corresponding MCP entry is disabled and setup prints a manual action; other resources can still be restored. Reapply after supplying the credential to enable the entry.
+Pi keeps dynamic file/environment references for requests. agy receives a resolved header in its **0600 local runtime file**, never in ownership records or output. Reapply after rotating agy credentials. When a reference is missing or has unsafe permissions, the corresponding MCP entry is disabled and setup prints a manual action; other resources can still be restored. Reapply after supplying the credential to enable the entry.
 
 `make check` returns nonzero for drift, missing ownership, software, or credential references. A successful local check means **configuration ready**, not **environment fully verified**: it never claims model login or live MCP connectivity. Complete native login (`/login` in Pi, agy's sign-in flow), then verify MCP with `pi mcp list` and agy's `/mcp`. These may make network requests. Reload Pi with `/reload`; restart agy or use `/skills reload` for skill-only changes.
 

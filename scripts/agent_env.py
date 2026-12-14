@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 ROOT = Path(__file__).resolve().parent.parent
 HARNESS_NAMES = ("pi", "agy")
 STATE_PATH = "Library/Application Support/agent-environment/state.json"
+CREDENTIAL_DIR = ".config/agent-environment/credentials"
 INSTALLERS = {
     "pi": ("https://pi.dev/install.sh", "sh"),
     "agy": ("https://antigravity.google/cli/install.sh", "bash"),
@@ -217,17 +218,32 @@ def selections(root, harness):
     return selected
 
 
-def keychain_value(service, *, reveal):
-    command = ["security", "find-generic-password", "-s", service]
-    if reveal:
-        command.append("-w")
+def credential_value(home: Path, name: str, *, reveal: bool):
+    relative = f"{CREDENTIAL_DIR}/{name}"
+    path = target_path(home, relative)
+    if not os.path.lexists(path):
+        return None, (
+            f"Write the credential to ~/{relative} "
+            f"(chmod 700 ~/{CREDENTIAL_DIR} && chmod 600 ~/{relative}), then reapply."
+        )
+    if path.is_symlink() or not path.is_file():
+        raise EnvError(f"Credential must be a regular file: {path}")
+    if (path.parent.stat().st_mode & 0o077) or (path.stat().st_mode & 0o077):
+        return None, (
+            f"Restrict permissions with chmod 700 ~/{CREDENTIAL_DIR} && chmod 600 ~/{relative}, then reapply."
+        )
+    if path.stat().st_size == 0:
+        return None, f"Write a non-empty credential to ~/{relative} (mode 0600), then reapply."
+    if not reveal:
+        return True, None
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode:
-        return None
-    return result.stdout.rstrip("\r\n") if reveal else True
+        raw = path.read_text(encoding="utf-8")
+    except UnicodeError as error:
+        raise EnvError(f"Invalid UTF-8 credential in {path}") from error
+    value = raw.rstrip("\r\n")
+    if not value or "\n" in value or "\r" in value:
+        raise EnvError(f"Credential must be a single non-empty line: {path}")
+    return value, None
 
 
 def render_mcp(root, home, harness, names, deployment, *, materialize):
@@ -259,18 +275,22 @@ def render_mcp(root, home, harness, names, deployment, *, materialize):
         for header, reference in headers.items():
             if isinstance(reference, str):
                 continue
-            if not isinstance(reference, dict) or set(reference) - {"keychain", "env", "prefix"}:
+            if not isinstance(reference, dict) or set(reference) - {"credential", "env", "prefix"}:
                 raise EnvError(f"{name}: invalid credential reference")
-            if ("keychain" in reference) == ("env" in reference):
-                raise EnvError(f"{name}: reference must select keychain or env")
+            if ("credential" in reference) == ("env" in reference):
+                raise EnvError(f"{name}: reference must select credential or env")
             prefix = reference.get("prefix", "")
-            key = reference.get("keychain", reference.get("env"))
+            key = reference.get("credential", reference.get("env"))
             if not isinstance(prefix, str) or not isinstance(key, str) or not key:
                 raise EnvError(f"{name}: invalid credential reference")
-            if "keychain" in reference:
-                value = keychain_value(key, reveal=materialize and harness == "agy")
-                dynamic = f"!printf %s {shlex.quote(prefix)}; security find-generic-password -s {shlex.quote(key)} -w"
-                instruction = f"Add the credential to macOS Keychain service {key!r}, then reapply."
+            if "credential" in reference:
+                if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", key):
+                    raise EnvError(f"{name}: invalid credential name")
+                value, instruction = credential_value(home, key, reveal=materialize and harness == "agy")
+                dynamic = (
+                    f"!{{ printf %s {shlex.quote(prefix)} && tr -d '\\r\\n'; }} "
+                    f'< "$HOME/{CREDENTIAL_DIR}/{key}"'
+                )
             else:
                 if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
                     raise EnvError(f"{name}: invalid environment variable name")
@@ -286,7 +306,7 @@ def render_mcp(root, home, harness, names, deployment, *, materialize):
             elif materialize:
                 headers[header] = prefix + value
             else:
-                # Preview/check never retrieves a Keychain secret. Compare the rest of the entry.
+                # Preview/check never reads credential file contents. Compare the rest of the entry.
                 current = lookup(existing, ("mcpServers", name, "headers", header))
                 headers[header] = current if isinstance(current, str) and current.startswith(prefix) else prefix + "<resolved on apply>"
         server.update(policy)

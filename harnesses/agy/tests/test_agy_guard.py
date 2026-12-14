@@ -40,6 +40,7 @@ class AgyGuardTests(unittest.TestCase):
         sensitive_paths = [
             str(self.home / ".ssh/id_ed25519"),
             str(self.home / ".aws/credentials"),
+            str(self.home / ".config/agent-environment/credentials/vikunja-mcp"),
             str(self.home / ".gemini/config/mcp_config.json"),
             str(self.home / ".pi/agent/auth.json"),
             str(self.home / ".pi/agent/gpt-accounts.json"),

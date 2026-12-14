@@ -2,7 +2,7 @@
   "url": "https://vikunja.home.huangboming.com/api/v2/mcp",
   "headers": {
     "Authorization": {
-      "keychain": "vikunja-mcp",
+      "credential": "vikunja-mcp",
       "prefix": "Bearer "
     }
   }
