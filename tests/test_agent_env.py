@@ -342,7 +342,7 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual((self.home / ".pi/agent/APPEND_SYSTEM.md").read_text(),
                          (self.root / "harnesses/pi/instructions.md").read_text().strip() + "\n")
         (self.root / "harnesses/pi/instructions.md").unlink()
-        (self.root / "harnesses/agy/instructions.md").unlink()
+        (self.root / "harnesses/agy/instructions.md").unlink(missing_ok=True)
         self.run_setup("--yes")
         self.assertFalse((self.home / ".pi/agent/APPEND_SYSTEM.md").exists())
         self.assertFalse((self.home / ".gemini/config/rules/agent-environment.md").exists())
@@ -681,7 +681,7 @@ class EnvironmentTests(unittest.TestCase):
         outside = self.home.parent / "outside.md"
         outside.write_text("external")
         target = self.root / "harnesses/agy/instructions.md"
-        target.unlink()
+        target.unlink(missing_ok=True)
         target.symlink_to(outside)
         self.run_setup("--harness", "agy", "--yes", expected="error")
         self.assertFalse((self.home / ".gemini").exists())
