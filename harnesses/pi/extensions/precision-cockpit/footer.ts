@@ -113,12 +113,14 @@ export class PrecisionCockpitFooter implements Component {
 		const extMap = this.footerData.getExtensionStatuses?.() ?? new Map<string, string>();
 		const rawGptStatus = extMap.get("gpt-rate-limits");
 		const gptStatus = rawGptStatus ? sanitizeStatus(rawGptStatus) : undefined;
+		const rawLocalStatus = extMap.get("local-model");
+		const localStatus = rawLocalStatus ? sanitizeStatus(rawLocalStatus) : undefined;
 
 		const items: StripItem[] = [];
 		if (contextGroup) {
 			items.push({
 				rendered: contextGroup,
-				displayIndex: 2,
+				displayIndex: 3,
 				priority: 1,
 				side: "right",
 			});
@@ -126,7 +128,7 @@ export class PrecisionCockpitFooter implements Component {
 		if (gptStatus) {
 			items.push({
 				rendered: gptStatus,
-				displayIndex: 3,
+				displayIndex: 4,
 				priority: 2,
 				side: "right",
 			});
@@ -139,11 +141,19 @@ export class PrecisionCockpitFooter implements Component {
 				side: "left",
 			});
 		}
+		if (localStatus) {
+			items.push({
+				rendered: localStatus,
+				displayIndex: 2,
+				priority: 4,
+				side: "left",
+			});
+		}
 		if (location) {
 			items.push({
 				rendered: location,
 				displayIndex: 0,
-				priority: 4,
+				priority: 5,
 				side: "left",
 			});
 		}
