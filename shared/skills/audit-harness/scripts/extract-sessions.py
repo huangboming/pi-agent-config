@@ -459,7 +459,7 @@ def main() -> int:
             (
                 f"SESSION [{m['harness']}] {m['session_id'][:8]} | {m['mtime']} | "
                 f"project={m['project']} | turns={len(sturns)}/{m['user_turn_count']} | "
-                f"skills={m['skills_used']}"
+                f"models={m['models']} | skills={m['skills_used']}"
             ),
             "====================================================================",
         ]

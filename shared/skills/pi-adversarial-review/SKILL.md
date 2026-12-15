@@ -18,7 +18,7 @@ Launch an independent reviewer in an interactive Pi `tmux` session to challenge 
 ## Workflow
 
 ### 1. Write a Lean Review Brief
-Give the reviewer **pointers, intent, and invariants**—never paste large diffs or full files it can read directly via `git diff` and `read`, and omit your trial-and-error history or author rationalizations so you do not anchor the reviewer to your own blind spots.
+Give the reviewer **pointers, intent, and invariants**—never paste large diffs or full files it can read directly via `git diff` and `read`, omit trial-and-error history or author rationalizations, and do not repeat read-only rules already injected by `launch-review.sh` (keep the brief concise, roughly 15–30 lines).
 
 ```markdown
 # Review target

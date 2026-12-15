@@ -29,11 +29,11 @@ Prepare and submit a clean, reviewable GitHub pull request—or sync an existing
    - Required validation commands for the full branch diff.
 
 ### 2. Finalize CHANGELOG, Docs & Validation
-1. If `CHANGELOG.md` or required docs need updating, make the minimal accurate update and commit it cleanly following [commit](../commit/SKILL.md) (explicit path staging, staged diff review, no unrelated edits).
+1. If `CHANGELOG.md` or required docs need updating, make the minimal accurate update and commit it locally following [commit](../commit/SKILL.md) (explicit path staging, staged diff review, no unrelated edits) before Step 3—do not pause separately to confirm the local CHANGELOG/doc commit.
 2. Run any remaining required validation checks for the branch diff plus `git diff --check <base>...HEAD`. Stop and report if a required check fails.
 
 ### 3. Preview & Confirm Before Push
-Present a concise preview in chat and wait for explicit confirmation (unless already explicitly authorized to submit immediately):
+Present a concise preview in chat and wait for explicit confirmation. If the user already explicitly authorized immediate submission or CI-gated merge (e.g., "提交 PR", "提交完 PR 等 CI 过了合入"), skip this preview and any extra confirmation prompt and proceed directly to Step 4:
 - **Branch & mode:** `<head>` -> `<base>` (`ready` vs `--draft`; default to `--draft` for exploratory/experimental changes)
 - **PR title & body:** Conventional Commit title (`<type>(optional-scope): <summary>`, max 72 chars) unless repo rules specify otherwise. Use `.github/pull_request_template.md` or `.agents/create-pr.md` body contract when present; otherwise use concise sections (`## Summary`, `## Problem`, `## Proposed Solution`, `## Key Changes`, `## Verification` with exact commands and results).
 - **CHANGELOG / docs status:** Updated commit hash or explicit reason skipped

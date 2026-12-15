@@ -40,4 +40,4 @@ Present the full proposed `title` and Markdown `description` per [card-contract.
 - Include natural stage boundaries in `## 设计方案` for multi-stage work (omit `## 设计方案` only for trivial changes), and include exact verification commands plus agreed post-review `create-pr` or isolated live test scenarios in `## DoD`.
 
 ### 5. Persist to Vikunja & Stop
-Once confirmed, persist via [vikunja](../vikunja/SKILL.md) Workflow 1 (`Inbox` + `refined` by default; keep in place if already in `Commit to do`; move to `Commit to do` `< 3` and detach `refined` **only** if explicitly asked to schedule now). Report `#<index> (ID <id>)`, final title, and current bucket concisely, then **stop**—do not start implementation unless explicitly asked.
+Once confirmed, persist via [vikunja](../vikunja/SKILL.md) Workflow 1 (`Inbox` + `refined` by default; keep in place without `refined` if already in `Commit to do` or `Doing`; move to `Commit to do` `< 3` and detach `refined` **only** if explicitly asked to schedule now). Report `#<index> (ID <id>)`, final title, and current bucket concisely, then **stop**—do not start implementation unless explicitly asked.

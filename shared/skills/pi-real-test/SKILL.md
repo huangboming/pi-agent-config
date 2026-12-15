@@ -20,7 +20,7 @@ Launch an independent tester in an interactive Pi `tmux` session to exercise the
 ### 1. Inspect Workspace & Approve Test Plan
 Inspect the repository diff, real entry points (build/start commands, binaries, CLI/HTTP/TUI interfaces), local runtime dependencies, and isolation constraints—never guess commands or environment setup.
 
-Present a concise, workspace-grounded test plan using the brief structure below (plus any manual-only or unauthorized blind spots) and wait for user approval or adjustments—unless the user already approved it and explicitly asked to launch immediately. Keep it lean: pointers and concrete scenarios only; omit large file contents, author assumptions, or trial-and-error history.
+Present a concise, workspace-grounded test plan using the brief structure below (plus any manual-only or unauthorized blind spots) and wait for user approval or adjustments—unless the user already approved it and explicitly asked to launch immediately. Keep it lean: pointers and concrete scenarios only; omit large file contents, author assumptions, trial-and-error history, and read-only/isolation rules already injected by `launch-test.sh`.
 
 ```markdown
 # Test target
