@@ -7,7 +7,7 @@ Session-scoped multi-account ChatGPT OAuth and subscription quota status for Pi'
 - `/gpt-codex` opens a TUI for adding, naming, removing, refreshing, and selecting ChatGPT accounts, plus configuring quota refresh.
 - Selecting an account applies to the current Pi session on its next request without restarting Pi.
 - Existing sessions keep their own selections; new sessions start with the most recently selected account.
-- The footer reports the current session account's plan plus 5-hour and 7-day quota while `openai-codex` is selected, using forms such as `quota(alias,plan-type)`.
+- The footer reports the current session account's plan plus 5-hour and 7-day quota while `openai-codex` is selected, using compact forms such as `alias/plan-type 5h 82% · 7d 64%`.
 
 ## Runtime contracts
 

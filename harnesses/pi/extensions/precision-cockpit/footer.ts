@@ -9,16 +9,32 @@ function sanitizeStatus(text: string): string {
 		.trim();
 }
 
+type ThinkingColor = "dim" | "accent" | "thinkingXhigh" | "thinkingMax";
+
+function thinkingColor(level: string): ThinkingColor {
+	switch (level) {
+		case "high":
+			return "accent";
+		case "xhigh":
+			return "thinkingXhigh";
+		case "max":
+			return "thinkingMax";
+		default:
+			return "dim";
+	}
+}
+
 function formatModelGroup(theme: Theme, modelId?: string, thinkingLevel?: string): string | undefined {
 	const parts: string[] = [];
 	if (modelId) {
 		parts.push(theme.fg("muted", modelId));
 	}
 	if (thinkingLevel) {
-		parts.push(theme.fg("accent", thinkingLevel.toLowerCase()));
+		const normalized = thinkingLevel.toLowerCase();
+		parts.push(theme.fg(thinkingColor(normalized), normalized));
 	}
 	if (parts.length === 0) return undefined;
-	return parts.join(theme.fg("dim", " "));
+	return parts.join(" ");
 }
 
 function formatContextGroup(
@@ -36,7 +52,7 @@ function formatContextGroup(
 		parts.push(`${theme.fg("dim", "cache")} ${theme.fg("muted", `${cacheHitRate.toFixed(1)}%`)}`);
 	}
 	if (tps !== undefined) {
-		parts.push(`${theme.fg("muted", tps.toFixed(1))} ${theme.fg("dim", "tok/s")}`);
+		parts.push(`${theme.fg("muted", tps.toFixed(1))} ${theme.fg("dim", "t/s")}`);
 	}
 	if (parts.length === 0) return undefined;
 	return parts.join(theme.fg("dim", " · "));
@@ -104,7 +120,7 @@ export class PrecisionCockpitFooter implements Component {
 	render(width: number): string[] {
 		if (width <= 0) return [""];
 
-		const separator = this.theme.fg("dim", " · ");
+		const separator = this.theme.fg("borderMuted", " │ ");
 		const location = formatLocationGroup(this.theme, this.ctx.cwd, this.footerData.getGitBranch());
 		const modelGroup = formatModelGroup(this.theme, this.ctx.model?.id, this.ctx.thinkingLevel);
 		const ctxUsage = this.ctx.getContextUsage?.();

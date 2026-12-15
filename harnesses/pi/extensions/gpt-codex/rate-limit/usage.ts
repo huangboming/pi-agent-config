@@ -177,7 +177,7 @@ export function formatGptRateLimitSnapshot(snapshot: RateLimitSnapshot): string 
 	if (parts.length === 0) {
 		return "quota unavailable";
 	}
-	return `quota ${parts.join(" · ")}`;
+	return parts.join(" · ");
 }
 
 export function formatGptRateLimitDescription(snapshot: RateLimitSnapshot): string {

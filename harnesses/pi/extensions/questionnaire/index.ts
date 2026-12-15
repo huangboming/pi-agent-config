@@ -140,7 +140,7 @@ export default function questionnaire(pi: ExtensionAPI) {
 
 				// Editor for "Type something" option
 				const editorTheme: EditorTheme = {
-					borderColor: (s) => theme.fg("accent", s),
+					borderColor: (s) => theme.fg("borderMuted", s),
 					selectList: {
 						selectedPrefix: (t) => theme.fg("accent", t),
 						selectedText: (t) => theme.fg("accent", t),
@@ -310,7 +310,7 @@ export default function questionnaire(pi: ExtensionAPI) {
 						}
 					}
 
-					lines.push(theme.fg("accent", "─".repeat(renderWidth)));
+					lines.push(theme.fg("borderMuted", "─".repeat(renderWidth)));
 
 					// Tab bar (multi-question only)
 					if (isMulti) {
@@ -365,7 +365,7 @@ export default function questionnaire(pi: ExtensionAPI) {
 							lines.push(` ${line}`);
 						}
 						lines.push("");
-						addWrappedWithPrefix(" ", theme.fg("dim", "Enter to submit • Esc to cancel"));
+						addWrappedWithPrefix(" ", theme.fg("dim", "Enter to submit · Esc to cancel"));
 					} else if (currentTab === questions.length) {
 						addWrappedWithPrefix(" ", theme.fg("accent", theme.bold("Ready to submit")));
 						lines.push("");
@@ -396,11 +396,11 @@ export default function questionnaire(pi: ExtensionAPI) {
 					lines.push("");
 					if (!inputMode) {
 						const help = isMulti
-							? "Tab/←→ navigate • ↑↓ select • Enter confirm • Esc cancel"
-							: "↑↓ navigate • Enter select • Esc cancel";
+							? "Tab/←→ navigate · ↑↓ select · Enter confirm · Esc cancel"
+							: "↑↓ navigate · Enter select · Esc cancel";
 						addWrappedWithPrefix(" ", theme.fg("dim", help));
 					}
-					lines.push(theme.fg("accent", "─".repeat(renderWidth)));
+					lines.push(theme.fg("borderMuted", "─".repeat(renderWidth)));
 
 					cachedWidth = width;
 					cachedLines = lines.map((line) => truncateToWidth(line, renderWidth, ""));

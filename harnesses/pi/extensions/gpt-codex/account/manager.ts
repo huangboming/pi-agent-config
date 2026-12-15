@@ -260,8 +260,8 @@ async function selectAccountHubAction(
 	try {
 		const result = await ctx.ui.custom<AccountHubResult | null>((tui, theme, _keybindings, done) => {
 			let configTab = false;
-			const topBorder = new DynamicBorder((text: string) => theme.fg("accent", text));
-			const bottomBorder = new DynamicBorder((text: string) => theme.fg("accent", text));
+			const topBorder = new DynamicBorder((text: string) => theme.fg("borderMuted", text));
+			const bottomBorder = new DynamicBorder((text: string) => theme.fg("borderMuted", text));
 			const line = (text: string, width: number) => truncateToWidth(text, width, "");
 			const close = (result: AccountHubResult | null) => {
 				if (closed) return;

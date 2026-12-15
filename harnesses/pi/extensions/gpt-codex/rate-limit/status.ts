@@ -53,8 +53,8 @@ function formatAccountQuota(accountId: string, text: string, planType?: string):
 	const details = [readAccountAlias(accountId), planType].filter(
 		(value): value is string => Boolean(value),
 	);
-	if (!details.length || !text.startsWith("quota")) return text;
-	return `quota(${details.join(",")})${text.slice("quota".length)}`;
+	if (!details.length) return text;
+	return `${details.join("/")} ${text}`;
 }
 
 function setStatus(ctx: ExtensionContext, text: string, warning = false): void {

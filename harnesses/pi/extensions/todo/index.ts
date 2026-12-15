@@ -89,7 +89,8 @@ class TodoListComponent {
 		}
 
 		lines.push("");
-		lines.push(truncateToWidth(`  ${th.fg("dim", "Press Escape to close")}`, width));
+		lines.push(truncateToWidth(`  ${th.fg("dim", "Esc to close")}`, width));
+		lines.push(th.fg("borderMuted", "─".repeat(width)));
 		lines.push("");
 
 		this.cachedWidth = width;

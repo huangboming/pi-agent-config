@@ -2,6 +2,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { PrecisionCockpitEditor } from "./editor.ts";
 import { PrecisionCockpitFooter } from "./footer.ts";
+import { registerCompactToolRenderers } from "./tools.ts";
 
 type CacheUsage = {
 	input?: number;
@@ -38,6 +39,8 @@ function getOutputTps(message: AssistantMessage): number | undefined {
 }
 
 export default function (pi: ExtensionAPI): void {
+	registerCompactToolRenderers(pi);
+
 	let cacheState: CacheState = { hasActivity: false };
 	let latestTps: number | undefined;
 	let requestRender: (() => void) | undefined;
@@ -58,6 +61,8 @@ export default function (pi: ExtensionAPI): void {
 				recordCacheActivity(cacheState, entry.usage);
 			}
 		}
+
+		ctx.ui.setHiddenThinkingLabel("");
 
 		ctx.ui.setEditorComponent((tui, theme, keybindings) => {
 			return new PrecisionCockpitEditor(tui, theme, keybindings);
