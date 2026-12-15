@@ -1,7 +1,7 @@
 ---
 name: pi-real-test
 description: Run real, live behavioral verification of changes in an isolated Pi (tmux) session. Never edits repository code.
-compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (default openai-codex/gpt-6.3-astra).
+compatibility: Requires git, tmux, jq, shasum, python3, Pi, and an available Pi model (prefers local-vllm/deepseek-v4.1-flash with automatic fallback to openai-codex/gpt-6.3-astra).
 ---
 
 # Pi Real Test
@@ -10,7 +10,7 @@ Launch an independent tester in an interactive Pi `tmux` session to exercise the
 
 ## Boundaries
 
-- **No source mutation:** [launch-test.sh](./scripts/launch-test.sh) injects [real-tester.md](./references/real-tester.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.3-astra` (`medium`), overridable via `--model` and `--thinking`.
+- **No source mutation & local-first model routing:** [launch-test.sh](./scripts/launch-test.sh) injects [real-tester.md](./references/real-tester.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, and exposes only `read,bash` (no `edit,write`). By default (`medium` thinking), it probes `local-vllm/deepseek-v4.1-flash` via Pi's local `models.json` and automatically falls back to `openai-codex/gpt-6.3-astra` with an explicit `Model fallback:` notice when the local endpoint or model is unavailable. Passing `--model` explicitly uses that model directly (add `--fallback` to keep automatic fallback). If the local model drops mid-run (`wait-test.sh` exits non-zero or stalls), close the session and re-run with `--model openai-codex/gpt-6.3-astra`.
 - **Isolated side effects & clean worktree:** Dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-test.sh` hashes the worktree so `wait-test.sh` and `inspect-test.sh` detect source edits or leftover artifacts; stateful checks use `/tmp`, isolated `HOME`, ephemeral ports, and clean up spawned processes.
 - **Trusted repos only:** Pi has no built-in sandbox; run only in trusted repositories and authorize any external, network, or credentialed actions explicitly in the plan.
 - **Bounded-wait handoff (no timer or ad-hoc polling):** After launching `tmux`, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) so the user can watch live if desired, then immediately run [wait-test.sh](./scripts/wait-test.sh) (default `--timeout 240`). `wait-test.sh` blocks locally with zero LLM turns, returns immediately with worktree integrity and the persisted final response on completion, or emits a compact 240s progress heartbeat (`Wait status: running`) that refreshes prompt cache warmth. Re-run `wait-test.sh` while progress advances (up to 4 windows / ~16m before pausing to inspect or consult the user; stop early and run `inspect-test.sh` if `Warning:` reports stalled session activity). Never schedule cron/timers, run `sleep`, or poll `tmux` / `inspect-test.sh` in a loop.
@@ -48,6 +48,7 @@ Once approved, write the brief to a temp file outside the repository, launch, im
   --repo <repository> \
   --session <unique-tmux-session> \
   [--model <provider/model>] \
+  [--fallback <provider/model>] \
   [--thinking <level>] \
   < <temporary-prompt-file>
 

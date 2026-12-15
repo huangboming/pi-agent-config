@@ -40,7 +40,20 @@ python3 <skill-dir>/scripts/extract-sessions.py \
 - Note for sandboxed environments: reading `~/.pi/agent/sessions` and sibling conversations in `~/.gemini/antigravity-cli/brain` requires explicit user approval outside the workspace sandbox; keep only this single read-only extraction step unsandboxed and do all downstream analysis on the extracted digest.
 
 ### 3. Read Full Batches (No Cherry-Picking)
-Read `stats.json` and **all** generated `chunks/batch_*.md` files in full (use parallel read-only research subagents when available—one per batch—so no subtle correction or repeated prompt is missed). Extract concrete, cited observations across 4 lenses:
+Read `stats.json`, then cover **all** generated `chunks/batch_*.md` files in full—preferring local `local-vllm/deepseek-v4.1-flash` when reachable so raw transcripts stay local and save cloud tokens, and falling back directly to the harness's native path (never `openai-codex/gpt-6.3-astra`) when unavailable:
+
+1. **Try local batch extraction first** via [analyze-batches.py](./scripts/analyze-batches.py) (2s preflight probe against Pi's local `models.json`; in sandboxed `agy`, this single HTTP call to local vLLM requires running outside the sandbox):
+
+```bash
+python3 <skill-dir>/scripts/analyze-batches.py \
+  --dir /tmp/audit-harness-<timestamp>
+```
+
+   - **Exit `0` (`completed`):** Read all generated `/tmp/audit-harness-<timestamp>/analysis/batch_*.md` files in full (spot-checking the corresponding `chunks/batch_*.md` lines whenever verifying an exact quote or ambiguous context before Step 4).
+   - **Exit `2` (`unavailable`):** Note the printed unavailability reason and immediately fall back to the native path—in `agy`, launch parallel read-only `research` subagents (one per `chunks/batch_*.md`); in `pi`, read all `chunks/batch_*.md` directly in full.
+   - **Exit `3` (`partial` / `failed`):** Read every succeeded `analysis/batch_*.md` and cover only the listed failed `chunks/batch_*.md` files via the native path so coverage stays 100%.
+
+2. **Extract concrete, cited observations across 4 lenses** (applied by both local extraction and native fallback):
 
 1. **Repeated workflows / task patterns:** Multi-step cross-repo flows repeated manually -> candidate **new shared skills** (check whether repo-specific differences should live in on-demand `.agents/*.md` instead of per-repo duplicate skills).
 2. **User corrections, pushbacks & behavioral steering:** Agent mistakes, over-engineering, unverified claims, silent test downgrades, unwanted docs/tests, wrong scope/rollout order, language mismatch -> candidate **`shared/instructions/`** or harness `instructions.md` refinements.
