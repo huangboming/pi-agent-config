@@ -34,6 +34,7 @@ Inspect changed code alongside surrounding callers, contracts, tests, and docs. 
 
 **Anti-patterns (strict):**
 - Ground every blocking finding in directly inspected code, tests, docs, plan text, or command output. Do not invent hypothetical failures between trusted internal callers or demand redundant defensive guards.
+- Route pre-existing `<base>` defects not worsened by the diff (and outside stated scope) and diminishing-returns theoretical micro-edge-cases outside the stated threat model to `Non-blocking notes` rather than `Blocking findings`.
 - Do not nitpick formatting or personal taste unless it violates an explicit repository rule or causes real ambiguity.
 - Do not demand speculative abstractions or future-proofing.
 - Run the smallest fast, strictly read-only lint, typecheck, or test command if safe and non-mutating; never infer a check passes without running it, and skip with reason if it would mutate the worktree.

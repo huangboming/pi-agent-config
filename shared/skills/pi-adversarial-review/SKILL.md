@@ -18,12 +18,12 @@ Launch an independent reviewer in an interactive Pi `tmux` session to challenge 
 ## Workflow
 
 ### 1. Write a Lean Review Brief
-Give the reviewer **pointers, intent, and invariants**—never paste large diffs or full files it can read directly via `git diff` and `read`, omit trial-and-error history or author rationalizations, and do not repeat read-only rules already injected by `launch-review.sh` (keep the brief concise, roughly 15–30 lines).
+Give the reviewer **pointers, intent, and invariants**—never paste large diffs or full files it can read directly via `git diff` and `read`, omit trial-and-error history or author rationalizations, and do not repeat read-only rules already injected by `launch-review.sh` (keep the brief concise, roughly 15–30 lines). For a follow-up verification review, set `Kind` to `verification review of <prev-sha>..HEAD` and list the prior accepted findings to verify so the reviewer checks fix completeness and regressions without reopening an open-ended hunt over unchanged code.
 
 ```markdown
 # Review target
 - Repository: <absolute path>
-- Kind: <uncommitted diff | staged diff | branch diff against <base> | commit range <a..b> | plan/design>
+- Kind: <uncommitted diff | staged diff | branch diff against <base> | commit range <a..b> | verification review of <prev-sha>..HEAD | plan/design>
 - Scope: <affected paths, modules, or plan file path>
 
 # Intent and invariants

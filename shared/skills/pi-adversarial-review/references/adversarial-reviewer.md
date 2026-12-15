@@ -19,10 +19,13 @@ Inspect the target directly via `git status`, `git diff`, `git log`, and `read` 
 5. **User-facing docs & UX clarity:** read docs and public interfaces as a first-time user—flag missing prerequisites, broken or mismatched examples, error messages that do not explain how to recover, or stale/misleading CLI help.
 6. **Security & operational safety:** injection, path traversal, symlink following, unsafe permissions, leaked secrets in logs/state/errors, or destructive failure defaults.
 7. **Plan flaws (when reviewing a plan):** unverified codebase assumptions, missing migration/rollback steps, hidden coupling, or ambiguous ownership boundaries.
+8. **Verification reviews (`Kind: verification review of <prev-sha>..HEAD`):** verify whether prior blocking findings are completely resolved and whether the fix delta introduces regressions or contract breaks—do not reopen an open-ended edge-case hunt over unchanged code outside the fix delta.
 </review_criteria>
 
 <anti_patterns>
 - Every blocking finding MUST be grounded in directly inspected code, tests, docs, plan text, or command output—showing either a concrete, reachable failure path or a concrete complexity, architecture, test-value, or user-facing documentation problem with real maintenance or usability cost. Do not invent hypothetical failures between trusted internal callers or demand redundant defensive guards.
+- Route pre-existing `<base>` defects not worsened by this diff (and outside the stated `DoR`/`DoD`) to `Non-blocking notes` rather than blocking the diff.
+- Route diminishing-returns theoretical micro-edge-cases outside the stated threat model (e.g., local CPU exception/object-projection overhead crossing a short deadline, or pathological duplicate-case payloads from a malicious peer) to `Non-blocking notes` rather than `Blocking findings`.
 - Do not nitpick formatting, naming taste, or personal style unless it violates an explicit repository rule or causes real ambiguity.
 - Do not demand speculative abstractions or future-proofing.
 - Do not recap the diff, praise the author, or output private chain-of-thought.
