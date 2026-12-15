@@ -36,7 +36,7 @@ python3 <skill-dir>/scripts/extract-sessions.py \
 ```
 
 - Default window is `14` days unless the user specifies another range (`--days`).
-- The script filters out automated child-worker sessions (`pi-adversarial-review`, `pi-real-test`, `pi-stage-execute` prompts), drops pre-cutoff turns from long-running sessions by turn timestamp, redacts common secret patterns, and writes `stats.json`, `index.json`, and balanced `chunks/batch_*.md` files.
+- The script filters out automated child-worker sessions (`pi-adversarial-review`, `pi-real-test`, `pi-red-team`, `pi-stage-execute` prompts), drops pre-cutoff turns from long-running sessions by turn timestamp, redacts common secret patterns, and writes `stats.json`, `index.json`, and balanced `chunks/batch_*.md` files.
 - Note for sandboxed environments: reading `~/.pi/agent/sessions` and sibling conversations in `~/.gemini/antigravity-cli/brain` requires explicit user approval outside the workspace sandbox; keep only this single read-only extraction step unsandboxed and do all downstream analysis on the extracted digest.
 
 ### 3. Read Full Batches (No Cherry-Picking)

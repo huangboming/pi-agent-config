@@ -32,6 +32,7 @@ SECRET_PATTERNS = [
 AUTO_WORKER_PREFIXES = (
     "# Review target",
     "# Test target",
+    "# Red-team target",
     "# Stage",
     "# Task",
     "# Context",

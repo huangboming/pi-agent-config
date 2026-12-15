@@ -30,6 +30,16 @@ SKILL_DEPENDENCIES = {
     "pi-stage-execute": ("tmux", "jq", "pi"),
     "pi-adversarial-review": ("tmux", "jq", "pi"),
     "pi-real-test": ("tmux", "jq", "pi"),
+    "pi-red-team": (
+        "tmux",
+        "jq",
+        "pi",
+        "gitleaks",
+        "osv-scanner",
+        "semgrep",
+        "govulncheck",
+        "cargo-audit",
+    ),
     "run-task": ("tmux", "jq", "pi"),
 }
 DELETE = object()

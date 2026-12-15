@@ -70,7 +70,18 @@ class EnvironmentTests(unittest.TestCase):
         self.bin = base / "bin"
         self.home.mkdir()
         self.bin.mkdir()
-        for name in ("pi", "agy", "tmux", "jq", "brew"):
+        for name in (
+            "pi",
+            "agy",
+            "tmux",
+            "jq",
+            "brew",
+            "gitleaks",
+            "osv-scanner",
+            "semgrep",
+            "govulncheck",
+            "cargo-audit",
+        ):
             path = self.bin / name
             path.write_text(f"#!{sys.executable}\n" + STUB)
             path.chmod(0o755)
