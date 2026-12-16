@@ -3,12 +3,12 @@
   "enabled": true,
   "historian": {
     "pi": {
-      "model": "openai/gpt-6-luna"
+      "model": "openai/gpt-6.1-terra"
     }
   },
   "dreamer": {
     "pi": {
-      "model": "openai/gpt-6-luna"
+      "model": "openai/gpt-6.1-terra"
     }
   },
   "embedding": {
