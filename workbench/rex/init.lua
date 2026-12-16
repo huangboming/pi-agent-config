@@ -1,5 +1,7 @@
 rex.bind("ctrl+a>ctrl+a", "pane.send_key", { key = "ctrl+a" })
 rex.bind("ctrl+a>r", "client.config.reload")
+rex.bind("ctrl+a>d", "client.host.disconnect")
+rex.bind("ctrl+a>c", "client.host.connect")
 rex.bind("ctrl+a>shift+\\", "pane.split", { direction = "right" })
 rex.bind("ctrl+a>-", "pane.split", { direction = "down" })
 

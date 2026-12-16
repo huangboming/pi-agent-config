@@ -33,6 +33,8 @@ Terminal, Git worktree, and code-review workflow paired with the Pi and `agy` ha
 | `Ctrl+A` then `Shift+\` (`\|`) | Split pane right |
 | `Ctrl+A` then `-` | Split pane down |
 | `Ctrl+A` then `r` | Reload Rex config |
+| `Ctrl+A` then `d` | Disconnect Host… |
+| `Ctrl+A` then `c` | Connect Host… |
 | `Ctrl+A` then `Ctrl+A` | Send literal `Ctrl+A` to pane |
 | `Delete` | Send `Ctrl+D` |
 
