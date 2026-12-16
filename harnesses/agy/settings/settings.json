@@ -20,7 +20,8 @@
       "command(git clean)",
       "command(git checkout --)",
       "command(git restore)",
-      "command(git branch -D)"
+      "command(git branch -D)",
+      "command(gh pr merge)"
     ],
     "allow": [
       "mcp(vikunja/*)"

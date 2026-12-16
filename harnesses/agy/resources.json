@@ -4,6 +4,7 @@
     "commit",
     "create-pr",
     "finish-task",
+    "merge-pr",
     "pi-adversarial-review",
     "pi-real-test",
     "pi-red-team",

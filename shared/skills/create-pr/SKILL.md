@@ -47,4 +47,4 @@ Once confirmed:
 ## Optional Flows (Explicit Request Only)
 
 - **Sync / resolve PR conflicts:** When asked to update a PR against a newer base branch, fetch `origin/<base>`, rebase or merge per repository convention, resolve conflicts minimally, re-run affected validation, and confirm before pushing (`git push --force-with-lease` if history was rewritten, unless explicitly authorized).
-- **Wait for CI, merge & close (`finish-task`):** Only when the user explicitly requests merging once CI passes (e.g., "等 CI 过了就合入，然后 finish task"), monitor required checks (`gh pr checks --watch` or status checks), merge only when all required checks pass with no blockers, and then hand off to [finish-task](../finish-task/SKILL.md).
+- **Wait for CI, merge & close (`merge-pr`):** Only when the user explicitly requests merging once CI passes (e.g., "提交 PR，等 CI 过了就合入，然后 finish task"), hand off to [merge-pr](../merge-pr/SKILL.md) after creating or updating the PR.
