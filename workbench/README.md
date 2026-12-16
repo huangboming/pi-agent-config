@@ -15,7 +15,7 @@ Terminal, Git worktree, and code-review workflow paired with the Pi and `agy` ha
    - From `Worktrees`, press **`V`** to pick between full branch + working-tree diff or uncommitted-only diff (`.`) for the highlighted worktree without `cd`-ing into it.
    - From `Local branches`, press **`V`** to review any branch against the default base branch.
    - Add inline review comments in `difit`, copy the generated prompt back to the Agent in Rex, and press `Ctrl+C` in the `lazygit` pane to return when done.
-   - When LSP navigation or deep manual edits are needed, reuse a single editor window from the worktree (for example `code -r .`).
+   - When LSP navigation or deep manual edits are needed, press **`E`** in `lazygit` (or run `code -r .`) to open the current or selected worktree in a single reused VS Code window.
 4. **Steer remotely over Tailscale**
    - Run the Rex server with Tailscale pairing on the host Mac (keep external-power sleep disabled, or use `caffeinate -s`).
    - Connect from another Mac or iOS/iPadOS device on the same tailnet to attach directly to the same Rex sessions; `lazygit` + `delta` provides the same in-terminal review workflow remotely.
@@ -47,6 +47,8 @@ Terminal, Git worktree, and code-review workflow paired with the Pi and `agy` ha
 | `V` | `Files`, `Commits`, `Status`, `SubCommits` | Open `difit` for current worktree (branch + working tree vs default base) |
 | `V` | `Worktrees` | Choose branch + working tree or uncommitted-only `difit` for selected worktree |
 | `V` | `Local branches` | Open `difit` for selected branch vs default base |
+| `E` | `Worktrees` | Open selected worktree folder in VS Code (`code -r`) |
+| `E` | `Files`, `Commits`, `Status`, `SubCommits`, `Local branches` | Open current worktree folder in VS Code (`code -r .`) |
 
 ## Managed Components
 

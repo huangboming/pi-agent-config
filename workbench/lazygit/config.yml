@@ -53,3 +53,13 @@ customCommands:
       fi;
       exec difit . "$base" --merge-base
       '
+  - key: "E"
+    context: "worktrees"
+    description: "Open selected worktree in VS Code (reuse window)"
+    output: none
+    command: "code -r {{ .SelectedWorktree.Path | quote }}"
+  - key: "E"
+    context: "files, commits, status, subCommits, localBranches"
+    description: "Open current worktree in VS Code (reuse window)"
+    output: none
+    command: "code -r ."
