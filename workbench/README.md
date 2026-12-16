@@ -11,7 +11,7 @@ Terminal, Git worktree, and code-review workflow paired with the Pi and `agy` ha
    - While an Agent runs (`Doing`), leave `lazygit` open on the left: `[2] Files` shows live working-tree edits and `[4] Commits` shows stage commits as they land.
    - Switch to `[2] Files` -> `]` (`Worktrees`) to inspect or jump across active worktrees.
 3. **Review the full branch / PR in `difit`**
-   - From any `lazygit` panel (`Files`, `Commits`, `Status`, `SubCommits`), press **`V`** to open `difit . <default-base> --merge-base` in the browser. This shows **both committed branch changes and uncommitted working-tree edits** with live reload.
+   - From any `lazygit` panel (`Files`, `Commits`, `Status`, `SubCommits`), press **`V`** to start `difit . <default-base> --merge-base` and print its URL (the browser is not opened automatically). This shows **both committed branch changes and uncommitted working-tree edits** with live reload.
    - From `Worktrees`, press **`V`** to pick between full branch + working-tree diff or uncommitted-only diff (`.`) for the highlighted worktree without `cd`-ing into it.
    - From `Local branches`, press **`V`** to review any branch against the default base branch.
    - Add inline review comments in `difit`, copy the generated prompt back to the Agent in Rex, and press `Ctrl+C` in the `lazygit` pane to return when done.

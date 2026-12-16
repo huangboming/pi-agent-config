@@ -21,13 +21,13 @@ customCommands:
       sh -c '
       cd "$1" || exit 1;
       if [ "$2" = "dirty" ]; then
-        exec difit .;
+        exec difit --no-open .;
       fi;
       base=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed "s|^origin/||");
       if [ -z "$base" ]; then
         git show-ref --verify --quiet refs/heads/main && base=main || base=master;
       fi;
-      exec difit . "$base" --merge-base
+      exec difit --no-open . "$base" --merge-base
       ' -- {{ .SelectedWorktree.Path | quote }} {{ .Form.Mode | quote }}
   - key: "V"
     context: "localBranches"
@@ -39,7 +39,7 @@ customCommands:
       if [ -z "$base" ]; then
         git show-ref --verify --quiet refs/heads/main && base=main || base=master;
       fi;
-      exec difit "$1" "$base" --merge-base
+      exec difit --no-open "$1" "$base" --merge-base
       ' -- {{ .SelectedLocalBranch.Name | quote }}
   - key: "V"
     context: "files, commits, status, subCommits"
@@ -51,7 +51,7 @@ customCommands:
       if [ -z "$base" ]; then
         git show-ref --verify --quiet refs/heads/main && base=main || base=master;
       fi;
-      exec difit . "$base" --merge-base
+      exec difit --no-open . "$base" --merge-base
       '
   - key: "E"
     context: "worktrees"
