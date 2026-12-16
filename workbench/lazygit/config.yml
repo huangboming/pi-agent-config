@@ -1,0 +1,55 @@
+git:
+  diffRenderers:
+    - command: delta --{{colorScheme}} --paging=never --line-numbers
+    - command: delta --{{colorScheme}} --paging=never --line-numbers --side-by-side
+
+customCommands:
+  - key: "V"
+    context: "worktrees"
+    description: "Open difit for selected worktree"
+    output: terminal
+    prompts:
+      - type: "menu"
+        title: "difit mode"
+        key: "Mode"
+        options:
+          - name: "Branch + working tree vs default base (--merge-base)"
+            value: "branch"
+          - name: "Only uncommitted changes vs HEAD (.)"
+            value: "dirty"
+    command: >-
+      sh -c '
+      cd "$1" || exit 1;
+      if [ "$2" = "dirty" ]; then
+        exec difit .;
+      fi;
+      base=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed "s|^origin/||");
+      if [ -z "$base" ]; then
+        git show-ref --verify --quiet refs/heads/main && base=main || base=master;
+      fi;
+      exec difit . "$base" --merge-base
+      ' -- {{ .SelectedWorktree.Path | quote }} {{ .Form.Mode | quote }}
+  - key: "V"
+    context: "localBranches"
+    description: "Open difit for selected branch vs default base"
+    output: terminal
+    command: >-
+      sh -c '
+      base=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed "s|^origin/||");
+      if [ -z "$base" ]; then
+        git show-ref --verify --quiet refs/heads/main && base=main || base=master;
+      fi;
+      exec difit "$1" "$base" --merge-base
+      ' -- {{ .SelectedLocalBranch.Name | quote }}
+  - key: "V"
+    context: "files, commits, status, subCommits"
+    description: "Open difit for current worktree (branch + working tree vs default base)"
+    output: terminal
+    command: >-
+      sh -c '
+      base=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed "s|^origin/||");
+      if [ -z "$base" ]; then
+        git show-ref --verify --quiet refs/heads/main && base=main || base=master;
+      fi;
+      exec difit . "$base" --merge-base
+      '

@@ -1,0 +1,36 @@
+{
+  "dependencies": [
+    {
+      "binary": "lazygit",
+      "manager": "brew",
+      "package": "lazygit"
+    },
+    {
+      "binary": "delta",
+      "manager": "brew",
+      "package": "git-delta"
+    },
+    {
+      "binary": "difit",
+      "manager": "pnpm",
+      "package": "difit"
+    }
+  ],
+  "files": [
+    {
+      "source": "lazygit/config.yml",
+      "target": "Library/Application Support/lazygit/config.yml"
+    },
+    {
+      "source": "git/delta.gitconfig",
+      "target": ".config/agent-environment/git-delta.gitconfig"
+    },
+    {
+      "source": "rex/init.lua",
+      "target": ".config/rex/init.lua"
+    }
+  ],
+  "git_includes": [
+    "~/.config/agent-environment/git-delta.gitconfig"
+  ]
+}

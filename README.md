@@ -1,8 +1,8 @@
-# Personal Agent Environment
+# Personal Agent Workbench
 
-The configuration source for my **macOS, user-level** agent environment: [Pi](https://pi.dev) and [Antigravity CLI (`agy`)](https://antigravity.google/docs/getting-started?tab=cli).
+The configuration source for my **macOS, user-level** agent workbench: [Pi](https://pi.dev), [Antigravity CLI (`agy`)](https://antigravity.google/docs/getting-started?tab=cli), and their terminal/review companion tools (`lazygit`, `delta`, `difit`).
 
-This repository installs missing harnesses, applies personal configuration, and restores explicitly selected shared capabilities. It does not manage project configuration, login sessions, or the rest of a development machine.
+This repository installs missing harnesses and declared workbench tools, applies personal configuration, and restores explicitly selected shared capabilities. It does not manage project configuration, general shell dotfiles, personal Git identities, login sessions, or the rest of a development machine.
 
 ## Layout
 
@@ -14,6 +14,7 @@ shared/
 harnesses/
   pi/                    # Private Pi package, native settings and resources
   agy/                   # Native agy settings and quota statusline
+workbench/               # Agent-workflow terminal/review tool declarations and configs
 scripts/                 # Preview, installation, application, checks, and helpers
 ```
 
@@ -29,14 +30,15 @@ cd pi-agent-config
 ./scripts/setup.sh
 ```
 
-`setup.sh` previews the full plan first and prompts for confirmation before installing software or modifying configuration. The default selects both harnesses. To restore only one:
+`setup.sh` previews the full plan first and prompts for confirmation before installing software or modifying configuration. The default selects both harnesses and the workbench. To restore only one scope:
 
 ```bash
 ./scripts/setup.sh --harness pi
 ./scripts/setup.sh --harness agy
+./scripts/setup.sh --workbench only
 ```
 
-Installation uses the official [Pi](https://pi.dev/install.sh) and [agy](https://antigravity.google/cli/install.sh) installers. Missing `tmux` and `jq` (required by the selected Pi tmux skills and agy statusline) are installed through Homebrew; if needed, setup offers the official Homebrew installer. Native installers may request macOS authorization, install Node.js for Pi, and configure shell PATH. Start a new terminal afterward and complete any PATH instructions printed by the installer. Unattended Pi installation requires a supported Node.js/npm already available if its native installer cannot open a terminal.
+Installation uses the official [Pi](https://pi.dev/install.sh) and [agy](https://antigravity.google/cli/install.sh) installers. Missing Homebrew tool dependencies (`tmux`, `jq`, `lazygit`, `git-delta`, etc.) are installed through Homebrew; missing global pnpm tools (`difit`) are installed through `pnpm add -g` (installing `pnpm` via Homebrew first if needed). If Homebrew is missing, setup offers the official Homebrew installer. Native installers may request macOS authorization, install Node.js for Pi, and configure shell PATH. Start a new terminal afterward and complete any PATH instructions printed by the installer. Unattended Pi installation requires a supported Node.js/npm already available if its native installer cannot open a terminal.
 
 **Preview (`--check` or the pre-confirmation plan) does not install or write configuration and never reads credential file contents.** It may inspect credential availability/permissions and run `pi list --no-approve` to identify missing packages. Config values are not printed.
 
@@ -58,13 +60,15 @@ Ownership records live in `~/Library/Application Support/agent-environment/state
 
 | Command | Purpose |
 | --- | --- |
-| `make install` | Install missing harnesses and their declared tool dependencies only. |
-| `make setup` | Preview changes, confirm, install missing software, and synchronize managed configuration. |
+| `make install` | Install missing harnesses and declared tool dependencies only. |
+| `make setup` | Preview changes, confirm, install missing software, and synchronize managed harnesses and workbench configuration. |
 | `make check` | Read-only preview and local configuration, installation, and credential-reference checks. |
+| `make workbench` | Preview, confirm, and synchronize only `workbench/` tools and configs. |
+| `make workbench-check` | Read-only preview and check for `workbench/` only. |
 | `make update` | Explicitly update Pi/packages and agy using their native commands. |
-| `make test` | Run isolated restoration tests (`tests/`) and agy tests (`harnesses/agy/tests/`); no real credentials or network installation. |
+| `make test` | Run isolated restoration tests (`tests/`), shared skill tests (`shared/tests/`), and agy tests (`harnesses/agy/tests/`); no real credentials or network installation. |
 
-Use `HARNESS=pi` or `HARNESS=agy` to select one harness, and `ARGS='--yes --take-over'` to pass setup options. `--check` and `--install-only` are mutually exclusive. Applying configuration does not proactively update installed harnesses or Pi packages. New installations follow current stable sources, not historical version locks. Removing a selection does not uninstall shared dependencies or delete login/session data.
+Use `HARNESS=pi` or `HARNESS=agy` to select one harness, `WORKBENCH=only` or `WORKBENCH=skip` to control workbench inclusion, and `ARGS='--yes --take-over'` to pass setup options. `--check` and `--install-only` are mutually exclusive. Applying configuration does not proactively update installed harnesses, workbench tools, or Pi packages. New installations follow current stable sources, not historical version locks. Removing a selection does not uninstall shared dependencies or delete login/session data. See [workbench documentation](workbench/README.md) for managed workbench tools and manual items (such as Rex and Tailscale).
 
 ## Shared resources
 

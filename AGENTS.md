@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repository is the canonical source for the user's macOS agent environment: user-level Pi and Antigravity CLI (`agy`) configuration, shared resources, and installation/restoration tooling. Project-level configuration is out of scope. General collaboration, coding, and environment guidance belongs in `shared/instructions/`.
+This repository is the canonical source for the user's macOS agent workbench: user-level Pi and Antigravity CLI (`agy`) configuration, shared resources, Agent-workflow companion workbench tools (`workbench/`), and installation/restoration tooling. Project-level configuration and general shell/machine dotfiles are out of scope. General collaboration, coding, and environment guidance belongs in `shared/instructions/`.
 
 ## Layout and runtime
 
@@ -8,6 +8,7 @@ This repository is the canonical source for the user's macOS agent environment: 
 - `harnesses/pi/` is the private Pi package. Its manifest loads only Pi-native resources. Selected shared skills are referenced through generated runtime settings, not duplicated in Pi's auto-discovered user directories.
 - `harnesses/pi/settings/` declares managed preferences, shortcuts, non-secret extension configuration, third-party package sources, and native MCP policy. Keep its README synchronized.
 - `harnesses/agy/` contains agy's native settings, MCP policy, and statusline. Its native skills manifest, MCP, and global rules locations are also read by the Antigravity App; the App itself is not managed here.
+- `workbench/` declares Agent-workflow companion tools and identity-free configurations (`manifest.json`, `lazygit/config.yml`, `git/delta.gitconfig`, `rex/init.lua`). Git integration uses a single managed `include.path` entry in `~/.gitconfig` rather than taking over `~/.gitconfig` or personal Git identities. Keep `workbench/README.md` synchronized.
 - `scripts/setup.sh` is the public restoration entry point. `scripts/agent_env.py` implements preview, apply, check, and installation using Python 3.9+ standard libraries.
 - The repository is the sole configuration source. Apply overwrites managed items and retracts removed selections; unmanaged fields and entries are preserved. First takeover of an existing item requires explicit confirmation, separately from installation approval.
 - Ownership records live outside the checkout under `~/Library/Application Support/agent-environment/`. They contain only target/field/membership identities, never configuration values or credentials. Lost records require first takeover again, not inferred cleanup.

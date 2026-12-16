@@ -76,6 +76,10 @@ class EnvironmentTests(unittest.TestCase):
             "tmux",
             "jq",
             "brew",
+            "pnpm",
+            "lazygit",
+            "delta",
+            "difit",
             "gitleaks",
             "osv-scanner",
             "semgrep",
@@ -746,6 +750,146 @@ class EnvironmentTests(unittest.TestCase):
                 current = key
             self.assertEqual(keys.get("name"), path.parent.name, f"{path}: name must match directory")
             self.assertTrue(keys.get("description"), f"{path}: description must be non-empty")
+
+    def test_workbench_restore_preserves_gitconfig_identity_and_retracts(self):
+        gitconfig = self.home / ".gitconfig"
+        gitconfig.write_text(
+            "[user]\n\tname = Example User\n\temail = user@example.test\n"
+            "[include]\n\tpath = ~/local.gitconfig\n",
+            encoding="utf-8",
+        )
+        preview = self.run_setup("--workbench", "only", "--check", expected=1)
+        self.assertIn("[workbench]", preview)
+        self.assertIn("WRITE Library/Application Support/lazygit/config.yml", preview)
+        self.assertIn("ADD .gitconfig: include.path[~/.config/agent-environment/git-delta.gitconfig]", preview)
+        self.assertFalse((self.home / env.STATE_PATH).exists())
+
+        self.run_setup("--workbench", "only", "--yes")
+        lazygit_cfg = self.home / "Library/Application Support/lazygit/config.yml"
+        delta_cfg = self.home / ".config/agent-environment/git-delta.gitconfig"
+        rex_cfg = self.home / ".config/rex/init.lua"
+        self.assertEqual(lazygit_cfg.read_text(), (self.root / "workbench/lazygit/config.yml").read_text())
+        self.assertEqual(delta_cfg.read_text(), (self.root / "workbench/git/delta.gitconfig").read_text())
+        self.assertEqual(rex_cfg.read_text(), (self.root / "workbench/rex/init.lua").read_text())
+        git_env = dict(os.environ, HOME=str(self.home))
+        resolved_pager = subprocess.check_output(
+            ["git", "config", "--file", str(gitconfig), "--includes", "--get", "core.pager"],
+            env=git_env, text=True,
+        ).strip()
+        self.assertEqual(resolved_pager, "delta")
+        resolved_user = subprocess.check_output(
+            ["git", "config", "--file", str(gitconfig), "--get", "user.email"],
+            env=git_env, text=True,
+        ).strip()
+        self.assertEqual(resolved_user, "user@example.test")
+        includes = subprocess.check_output(
+            ["git", "config", "--file", str(gitconfig), "--get-all", "include.path"],
+            env=git_env, text=True,
+        ).splitlines()
+        self.assertEqual(includes, ["~/local.gitconfig", "~/.config/agent-environment/git-delta.gitconfig"])
+        self.assertIn("Configuration ready.", self.run_setup("--workbench", "only", "--check"))
+        # Idempotent re-run without --yes does not prompt.
+        self.run_setup("--workbench", "only")
+
+        # Retract removed git_includes and files while preserving unmanaged config.
+        manifest_path = self.root / "workbench/manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["git_includes"] = []
+        manifest["files"] = [entry for entry in manifest["files"] if entry["source"] != "git/delta.gitconfig"]
+        manifest_path.write_text(json.dumps(manifest))
+        self.run_setup("--workbench", "only", "--yes")
+        self.assertFalse(delta_cfg.exists())
+        self.assertTrue(lazygit_cfg.exists())
+        includes_after = subprocess.check_output(
+            ["git", "config", "--file", str(gitconfig), "--get-all", "include.path"],
+            env=git_env, text=True,
+        ).splitlines()
+        self.assertEqual(includes_after, ["~/local.gitconfig"])
+
+    def test_workbench_takeover_for_existing_files_and_git_include(self):
+        lazygit_cfg = self.home / "Library/Application Support/lazygit/config.yml"
+        lazygit_cfg.parent.mkdir(parents=True, exist_ok=True)
+        lazygit_cfg.write_text("gui:\n  theme: {}\n", encoding="utf-8")
+        gitconfig = self.home / ".gitconfig"
+        gitconfig.write_text("[include]\n\tpath = ~/.config/agent-environment/git-delta.gitconfig\n", encoding="utf-8")
+        error, output = self.run_setup("--workbench", "only", "--yes", expected="error")
+        self.assertIn("Take over", error)
+        self.assertIn("Library/Application Support/lazygit/config.yml", output)
+        self.assertIn(".gitconfig: include.path[~/.config/agent-environment/git-delta.gitconfig]", output)
+        self.run_setup("--workbench", "only", "--yes", "--take-over")
+        includes = subprocess.check_output(
+            ["git", "config", "--file", str(gitconfig), "--get-all", "include.path"],
+            env=dict(os.environ, HOME=str(self.home)), text=True,
+        ).splitlines()
+        self.assertEqual(includes, ["~/.config/agent-environment/git-delta.gitconfig"])
+
+    def test_workbench_installs_brew_formula_and_pnpm_global_dependencies(self):
+        manifest_path = self.root / "workbench/manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["dependencies"] = [
+            {"binary": "mock-delta-bin", "manager": "brew", "package": "mock-delta-pkg"},
+            {"binary": "mock-difit-bin", "manager": "pnpm", "package": "mock-difit-pkg"},
+        ]
+        manifest_path.write_text(json.dumps(manifest))
+        brew = self.bin / "brew"
+        brew.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, pathlib, sys\n"
+            "home = pathlib.Path(os.environ['HOME'])\n"
+            "args = sys.argv[1:]\n"
+            "with (home / 'calls').open('a') as log:\n"
+            "    log.write(json.dumps(['brew', *args]) + '\\n')\n"
+            "if args[:1] == ['install'] and 'mock-delta-pkg' in args[1:]:\n"
+            "    target = home / '.local/bin/mock-delta-bin'\n"
+            "    target.parent.mkdir(parents=True, exist_ok=True)\n"
+            "    target.write_text('#!/bin/sh\\necho 1.0.0\\n')\n"
+            "    target.chmod(0o755)\n"
+        )
+        brew.chmod(0o755)
+        pnpm = self.bin / "pnpm"
+        pnpm.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, pathlib, sys\n"
+            "home = pathlib.Path(os.environ['HOME'])\n"
+            "args = sys.argv[1:]\n"
+            "with (home / 'calls').open('a') as log:\n"
+            "    log.write(json.dumps(['pnpm', *args]) + '\\n')\n"
+            "if args[:2] == ['add', '-g'] and 'mock-difit-pkg' in args[2:]:\n"
+            "    pnpm_bin = pathlib.Path(os.environ['PNPM_HOME']) / 'bin'\n"
+            "    pnpm_bin.mkdir(parents=True, exist_ok=True)\n"
+            "    target = pnpm_bin / 'mock-difit-bin'\n"
+            "    target.write_text('#!/bin/sh\\necho 1.0.0\\n')\n"
+            "    target.chmod(0o755)\n"
+        )
+        pnpm.chmod(0o755)
+        with patch.dict(os.environ, {"PATH": f"{self.bin}:/usr/bin:/bin"}):
+            preview = self.run_setup("--workbench", "only", "--check", expected=1)
+            self.assertIn("INSTALL dependency: mock-delta-bin (brew: mock-delta-pkg)", preview)
+            self.assertIn("INSTALL dependency: mock-difit-bin (pnpm: mock-difit-pkg)", preview)
+            self.run_setup("--workbench", "only", "--install-only", "--yes")
+        self.assertIn(["brew", "install", "mock-delta-pkg"], self.calls())
+        self.assertIn(["pnpm", "add", "-g", "mock-difit-pkg"], self.calls())
+        self.assertTrue((self.home / ".local/bin/mock-delta-bin").is_file())
+        self.assertTrue((self.home / "Library/pnpm/bin/mock-difit-bin").is_file())
+        self.assertFalse((self.home / env.STATE_PATH).exists())
+
+    def test_workbench_cli_validation_and_external_source_rejection(self):
+        error, _ = self.run_setup("--harness", "pi", "--workbench", "only", "--yes", expected="error")
+        self.assertIn("--workbench only", error)
+        self.run_setup("--harness", "pi", "--yes")
+        state = self.read(env.STATE_PATH)
+        self.assertNotIn("workbench", state)
+        self.run_setup("--workbench", "only", "--yes")
+        state_after = self.read(env.STATE_PATH)
+        self.assertEqual(set(state_after["harnesses"]), {"pi"})
+        self.assertIn("workbench", state_after)
+
+        outside = self.home.parent / "outside.yml"
+        outside.write_text("bad: true\n")
+        target = self.root / "workbench/lazygit/config.yml"
+        target.unlink()
+        target.symlink_to(outside)
+        self.run_setup("--workbench", "only", "--yes", expected="error")
 
 
 if __name__ == "__main__":

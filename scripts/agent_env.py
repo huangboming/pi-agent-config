@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 ROOT = Path(__file__).resolve().parent.parent
 HARNESS_NAMES = ("pi", "agy")
+WORKBENCH_NAME = "workbench"
 STATE_PATH = "Library/Application Support/agent-environment/state.json"
 CREDENTIAL_DIR = ".config/agent-environment/credentials"
 INSTALLERS = {
@@ -188,17 +189,37 @@ def state_lock(home):
         yield
 
 
+@dataclass(frozen=True)
+class Dependency:
+    binary: str
+    manager: str = "brew"
+    package: str = ""
+
+    def __post_init__(self):
+        if not self.package:
+            object.__setattr__(self, "package", self.binary)
+
+
 @dataclass
 class Deployment:
     fields: dict = field(default_factory=dict)
     lists: dict = field(default_factory=dict)
     files: dict = field(default_factory=dict)
     links: dict = field(default_factory=dict)
+    git_includes: list = field(default_factory=list)
     manual: list = field(default_factory=list)
-    dependencies: set = field(default_factory=set)
+    dependencies: dict = field(default_factory=dict)
 
     def merge_json(self, target, value):
         self.fields.setdefault(target, {}).update(leaves(value))
+
+    def add_dependency(self, dep):
+        if isinstance(dep, str):
+            dep = Dependency(dep)
+        existing = self.dependencies.get(dep.binary)
+        if existing and existing != dep:
+            raise EnvError(f"Conflicting dependency declaration for {dep.binary}")
+        self.dependencies[dep.binary] = dep
 
 
 @dataclass
@@ -206,6 +227,8 @@ class Plan:
     writes: dict = field(default_factory=dict)
     links: dict = field(default_factory=dict)
     removals: set = field(default_factory=set)
+    git_include_adds: list = field(default_factory=list)
+    git_include_removals: list = field(default_factory=list)
     actions: list = field(default_factory=list)
     takeovers: set = field(default_factory=set)
     record: dict = field(default_factory=lambda: {"json": {}, "files": [], "links": []})
@@ -408,13 +431,102 @@ def deployment_for(root, home, harness, *, materialize=False):
                 if not script.is_file() or not script.resolve().is_relative_to(hooks_dir.resolve()):
                     raise EnvError(f"agy: invalid or external hook script: {script.name}")
                 deployment.links[f".gemini/config/hooks/{script.name}"] = str(script)
-        deployment.dependencies.add("jq")
+        deployment.add_dependency("jq")
     for name in selected["skills"]:
         for dependency in SKILL_DEPENDENCIES.get(name, ()):
             if dependency != harness:
-                deployment.dependencies.add(dependency)
+                deployment.add_dependency(dependency)
     render_mcp(root, home, harness, selected["mcp"], deployment, materialize=materialize)
     return deployment
+
+
+def deployment_for_workbench(root, home):
+    workbench_dir = (root / WORKBENCH_NAME).resolve()
+    manifest = require_object(root / WORKBENCH_NAME / "manifest.json")
+    allowed_keys = {"dependencies", "files", "links", "git_includes"}
+    if set(manifest) - allowed_keys:
+        raise EnvError("workbench: manifest.json may only declare dependencies, files, links, git_includes")
+    deployment = Deployment()
+    raw_deps = manifest.get("dependencies", [])
+    if not isinstance(raw_deps, list):
+        raise EnvError("workbench: dependencies must be an array")
+    seen_bins = set()
+    for item in raw_deps:
+        if not isinstance(item, dict) or set(item) - {"binary", "manager", "package"}:
+            raise EnvError("workbench: invalid dependency declaration")
+        binary = item.get("binary")
+        manager = item.get("manager", "brew")
+        package = item.get("package", binary)
+        if not isinstance(binary, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", binary):
+            raise EnvError(f"workbench: invalid dependency binary name: {binary!r}")
+        if manager not in ("brew", "pnpm"):
+            raise EnvError(f"workbench: unsupported dependency manager for {binary}: {manager!r}")
+        if not isinstance(package, str) or not package or package.startswith("-") or any(ch.isspace() for ch in package):
+            raise EnvError(f"workbench: invalid dependency package for {binary}: {package!r}")
+        if binary in seen_bins:
+            raise EnvError(f"workbench: duplicate dependency binary: {binary}")
+        seen_bins.add(binary)
+        deployment.add_dependency(Dependency(binary, manager, package))
+    for category in ("files", "links"):
+        entries = manifest.get(category, [])
+        if not isinstance(entries, list):
+            raise EnvError(f"workbench: {category} must be an array")
+        seen_targets = set()
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) != {"source", "target"}:
+                raise EnvError(f"workbench: each {category} entry must declare source and target")
+            source_rel, target_rel = entry["source"], entry["target"]
+            if not isinstance(source_rel, str) or not source_rel or Path(source_rel).is_absolute():
+                raise EnvError(f"workbench: invalid {category} source path: {source_rel!r}")
+            if not isinstance(target_rel, str) or not target_rel:
+                raise EnvError(f"workbench: invalid {category} target path: {target_rel!r}")
+            target_path(home, target_rel)
+            if target_rel in seen_targets:
+                raise EnvError(f"workbench: duplicate {category} target: {target_rel}")
+            seen_targets.add(target_rel)
+            source = root / WORKBENCH_NAME / source_rel
+            if not source.is_file() or not source.resolve().is_relative_to(workbench_dir):
+                raise EnvError(f"workbench: missing or external {category} source: {source_rel}")
+            if category == "files":
+                try:
+                    deployment.files[target_rel] = source.read_text(encoding="utf-8")
+                except UnicodeError as error:
+                    raise EnvError(f"workbench: invalid UTF-8 file {source_rel}") from error
+            else:
+                deployment.links[target_rel] = str(source)
+    raw_includes = manifest.get("git_includes", [])
+    if not isinstance(raw_includes, list) or any(
+        not isinstance(item, str) or not item or "\n" in item or "\r" in item for item in raw_includes
+    ) or len(raw_includes) != len(set(raw_includes)):
+        raise EnvError("workbench: git_includes must be unique non-empty single-line paths")
+    deployment.git_includes = list(raw_includes)
+    return deployment
+
+
+def validate_record(home, record):
+    if not isinstance(record, dict):
+        raise EnvError("Invalid management state record")
+    for category in ("json", "files", "links"):
+        if not isinstance(record.get(category), dict if category == "json" else list):
+            raise EnvError("Invalid management state record")
+        for relative in record[category]:
+            if not isinstance(relative, str):
+                raise EnvError("Invalid management state path")
+            target_path(home, relative)
+    for entry in record["json"].values():
+        if not isinstance(entry, dict) or not isinstance(entry.get("fields"), list) or not isinstance(entry.get("lists"), dict):
+            raise EnvError("Invalid managed JSON record")
+        for keys in entry["fields"]:
+            if not isinstance(keys, list) or not keys or any(not isinstance(k, str) or not k for k in keys):
+                raise EnvError("Invalid managed field path")
+        for name, members in entry["lists"].items():
+            if not isinstance(name, str) or not isinstance(members, list) or any(not isinstance(m, str) for m in members):
+                raise EnvError("Invalid managed array record")
+            list_keys(name)
+    if "git_includes" in record:
+        includes = record["git_includes"]
+        if not isinstance(includes, list) or any(not isinstance(item, str) or not item for item in includes):
+            raise EnvError("Invalid managed git_includes record")
 
 
 def load_state(home):
@@ -426,27 +538,35 @@ def load_state(home):
     state = read_object(path)
     if state.get("version") != 1 or not isinstance(state.get("harnesses"), dict):
         raise EnvError("Unknown management state format; restore it or confirm takeover again")
+    if set(state) - {"version", "harnesses", "workbench"}:
+        raise EnvError("Unknown management state format; restore it or confirm takeover again")
     for harness, record in state["harnesses"].items():
-        if harness not in HARNESS_NAMES or not isinstance(record, dict):
+        if harness not in HARNESS_NAMES:
             raise EnvError("Invalid harness in management state")
-        for category in ("json", "files", "links"):
-            if not isinstance(record.get(category), dict if category == "json" else list):
-                raise EnvError("Invalid management state record")
-            for relative in record[category]:
-                if not isinstance(relative, str):
-                    raise EnvError("Invalid management state path")
-                target_path(home, relative)
-        for entry in record["json"].values():
-            if not isinstance(entry, dict) or not isinstance(entry.get("fields"), list) or not isinstance(entry.get("lists"), dict):
-                raise EnvError("Invalid managed JSON record")
-            for keys in entry["fields"]:
-                if not isinstance(keys, list) or not keys or any(not isinstance(k, str) or not k for k in keys):
-                    raise EnvError("Invalid managed field path")
-            for name, members in entry["lists"].items():
-                if not isinstance(name, str) or not isinstance(members, list) or any(not isinstance(m, str) for m in members):
-                    raise EnvError("Invalid managed array record")
-                list_keys(name)
+        validate_record(home, record)
+    if "workbench" in state:
+        validate_record(home, state["workbench"])
     return state
+
+
+def read_git_includes(home):
+    gitconfig = target_path(home, ".gitconfig")
+    if gitconfig.is_symlink():
+        raise EnvError(f"Git configuration must be a regular file: {gitconfig}")
+    if not gitconfig.exists():
+        return []
+    if gitconfig.is_dir():
+        raise EnvError(f"Refusing to replace or read a directory as .gitconfig: {gitconfig}")
+    env = dict(os.environ, HOME=str(home), NO_COLOR="1", FORCE_COLOR="0")
+    result = subprocess.run(
+        ["git", "config", "--file", str(gitconfig), "--get-all", "include.path"],
+        cwd=home, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    if result.returncode == 0:
+        return [line for line in result.stdout.splitlines() if line]
+    if result.returncode == 1:
+        return []
+    raise EnvError(f"Failed to read {gitconfig} (exit {result.returncode})")
 
 
 def reconcile(root, home, harness, deployment, old):
@@ -556,6 +676,25 @@ def reconcile(root, home, harness, deployment, old):
                     plan.writes[relative] = value
                 plan.actions.append(f"{'LINK' if category == 'links' else 'WRITE'} {relative}")
             plan.record[category].append(relative)
+    previous_includes = list(old.get("git_includes", []))
+    desired_includes = list(deployment.git_includes)
+    if previous_includes or desired_includes:
+        current_includes = read_git_includes(home)
+        current_set = set(current_includes)
+        previous_set = set(previous_includes)
+        desired_set = set(desired_includes)
+        for inc in previous_includes:
+            if inc not in desired_set and inc in current_set:
+                plan.git_include_removals.append(inc)
+                plan.actions.append(f"REMOVE .gitconfig: include.path[{inc}]")
+        for inc in desired_includes:
+            if inc in current_set and inc not in previous_set:
+                plan.takeovers.add(f".gitconfig: include.path[{inc}]")
+            if inc not in current_set:
+                plan.git_include_adds.append(inc)
+                plan.actions.append(f"ADD .gitconfig: include.path[{inc}]")
+        if desired_includes:
+            plan.record["git_includes"] = desired_includes
     return plan
 
 
@@ -564,12 +703,15 @@ def executable(name, home):
     if found:
         return found
     candidates = [home / ".pi/agent/bin" / name, home / ".local/bin" / name,
+                  home / "Library/pnpm/bin" / name,
                   Path("/opt/homebrew/bin") / name, Path("/usr/local/bin") / name]
     return next((str(p) for p in candidates if p.is_file() and os.access(p, os.X_OK)), None)
 
 
-def run_command(args, home, *, capture=False):
+def run_command(args, home, *, capture=False, extra_env=None):
     env = dict(os.environ, HOME=str(home), NO_COLOR="1", FORCE_COLOR="0")
+    if extra_env:
+        env.update(extra_env)
     # Never grant trust to project configuration or install a package project-locally.
     result = subprocess.run(args, cwd=home, env=env, text=True,
                             stdout=subprocess.PIPE if capture else None,
@@ -618,26 +760,59 @@ def installer(url, shell, home):
                 raise EnvError(f"Installer failed: {url}")
 
 
-def ensure_installed(home, names, deployments):
-    needed = set(names)
+def collect_dependencies(deployments):
+    deps = {}
     for deployment in deployments.values():
-        needed.update(deployment.dependencies)
-    formulas = sorted(name for name in needed - set(HARNESS_NAMES) if not executable(name, home))
-    if formulas:
+        for binary, dep in deployment.dependencies.items():
+            existing = deps.get(binary)
+            if existing and existing != dep:
+                raise EnvError(f"Conflicting dependency declaration for {binary}")
+            deps[binary] = dep
+    return deps
+
+
+def ensure_installed(home, harness_names, deployments):
+    deps = collect_dependencies(deployments)
+    needed_harnesses = set(harness_names) | (set(deps) & set(HARNESS_NAMES))
+    missing_tools = [
+        dep for binary, dep in sorted(deps.items())
+        if binary not in HARNESS_NAMES and not executable(binary, home)
+    ]
+    brew_deps = [dep for dep in missing_tools if dep.manager == "brew"]
+    pnpm_deps = [dep for dep in missing_tools if dep.manager == "pnpm"]
+    if pnpm_deps and not executable("pnpm", home) and all(dep.binary != "pnpm" for dep in brew_deps):
+        brew_deps.append(Dependency("pnpm", "brew", "pnpm"))
+    if brew_deps:
         brew = executable("brew", home)
         if not brew:
             installer("https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh", "/bin/bash", home)
             brew = executable("brew", home)
         if not brew:
             raise EnvError("Homebrew is unavailable; install the listed dependencies and retry")
-        run_command([brew, "install", *formulas], home)
-        for name in formulas:
-            if not executable(name, home):
-                raise EnvError(f"Dependency {name} is still unavailable after installation")
+        run_command([brew, "install", *[dep.package for dep in brew_deps]], home)
+        for dep in brew_deps:
+            if not executable(dep.binary, home):
+                raise EnvError(f"Dependency {dep.binary} is still unavailable after installation")
+    if pnpm_deps:
+        pnpm = executable("pnpm", home)
+        if not pnpm:
+            raise EnvError("pnpm is unavailable; install pnpm and retry")
+        pnpm_home = home / "Library/pnpm"
+        pnpm_bin = pnpm_home / "bin"
+        pnpm_bin.mkdir(parents=True, exist_ok=True)
+        path_value = f"{pnpm_bin}{os.pathsep}{os.environ.get('PATH', '')}"
+        run_command(
+            [pnpm, "add", "-g", *[dep.package for dep in pnpm_deps]],
+            home,
+            extra_env={"PNPM_HOME": str(pnpm_home), "PATH": path_value},
+        )
+        for dep in pnpm_deps:
+            if not executable(dep.binary, home):
+                raise EnvError(f"Dependency {dep.binary} is still unavailable after installation")
     for name in HARNESS_NAMES:
-        if name in needed and not executable(name, home):
+        if name in needed_harnesses and not executable(name, home):
             installer(*INSTALLERS[name], home)
-        if name in needed:
+        if name in needed_harnesses:
             binary = executable(name, home)
             if not binary:
                 raise EnvError(f"{name} was not installed on PATH or in its native user directory")
@@ -645,13 +820,17 @@ def ensure_installed(home, names, deployments):
 
 
 def show_plan(names, deployments, plans, home, packages):
+    all_deps = collect_dependencies(deployments)
     for name in names:
         print(f"[{name}]")
-        if not executable(name, home):
+        if name in HARNESS_NAMES and not executable(name, home):
             print(f"  INSTALL {name}: {INSTALLERS[name][0]}")
-        for dependency in sorted(deployments[name].dependencies):
-            if not executable(dependency, home):
-                print(f"  INSTALL dependency: {dependency}")
+        for binary, dep in sorted(deployments[name].dependencies.items()):
+            if not executable(binary, home):
+                if dep.manager == "brew" and dep.package == binary:
+                    print(f"  INSTALL dependency: {binary}")
+                else:
+                    print(f"  INSTALL dependency: {binary} ({dep.manager}: {dep.package})")
         for action in plans[name].actions:
             print(f"  {action}")
         for takeover in sorted(plans[name].takeovers):
@@ -660,7 +839,15 @@ def show_plan(names, deployments, plans, home, packages):
             print("  Configuration matches the declaration.")
     for source in packages:
         print(f"  INSTALL Pi package: {source}")
-    if any(not executable(dep, home) for d in deployments.values() for dep in d.dependencies if dep not in HARNESS_NAMES) and not executable("brew", home):
+    needs_pnpm = any(dep.manager == "pnpm" and not executable(binary, home) for binary, dep in all_deps.items())
+    if needs_pnpm and not executable("pnpm", home) and "pnpm" not in all_deps:
+        print("  INSTALL dependency: pnpm")
+    needs_brew = any(
+        dep.manager == "brew" and not executable(binary, home)
+        for binary, dep in all_deps.items()
+        if binary not in HARNESS_NAMES
+    ) or (needs_pnpm and not executable("pnpm", home))
+    if needs_brew and not executable("brew", home):
         print("  INSTALL Homebrew for missing tool dependencies (may request macOS authorization).")
 
 
@@ -683,44 +870,88 @@ def apply_plan(home, plan):
             temporary = Path(directory) / "link"
             temporary.symlink_to(source)
             os.replace(temporary, path)
+    if plan.git_include_removals or plan.git_include_adds:
+        gitconfig = target_path(home, ".gitconfig")
+        if gitconfig.is_symlink():
+            raise EnvError(f"Git configuration must be a regular file: {gitconfig}")
+        for inc in plan.git_include_removals:
+            run_command(["git", "config", "--file", str(gitconfig), "--fixed-value", "--unset-all", "include.path", inc], home)
+        for inc in plan.git_include_adds:
+            run_command(["git", "config", "--file", str(gitconfig), "--add", "include.path", inc], home)
+
+
+def target_state(state, name):
+    if name == WORKBENCH_NAME:
+        return state.get(WORKBENCH_NAME, {})
+    return state["harnesses"].get(name, {})
+
+
+def store_target_state(state, name, record):
+    if name == WORKBENCH_NAME:
+        state[WORKBENCH_NAME] = record
+    else:
+        state["harnesses"][name] = record
+
+
+def deployment_for_target(root, home, name, *, materialize=False):
+    if name == WORKBENCH_NAME:
+        return deployment_for_workbench(root, home)
+    return deployment_for(root, home, name, materialize=materialize)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--harness", choices=(*HARNESS_NAMES, "all"), default="all")
+    parser.add_argument(
+        "--workbench",
+        choices=("auto", "only", "skip"),
+        default="auto",
+        help="workbench tools and configs: auto (with --harness all), only, or skip",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="preview and check local configuration, dependencies and credential references without writing")
     mode.add_argument("--install-only", action="store_true", help="install missing harnesses/dependencies without applying configuration")
     parser.add_argument("--yes", action="store_true", help="approve listed installations and configuration changes, not first takeover")
     parser.add_argument("--take-over", action="store_true", help="explicitly approve first takeover of the listed existing items")
     args = parser.parse_args(argv)
+    if args.workbench == "only" and args.harness != "all":
+        raise EnvError("--workbench only cannot be combined with a specific --harness")
     if sys.version_info < (3, 9):
         raise EnvError("Python 3.9+ is required")
     if platform.system() != "Darwin":
         raise EnvError("Only macOS is supported")
     home = Path.home().resolve()
-    names = list(HARNESS_NAMES) if args.harness == "all" else [args.harness]
-    if "pi" in names and os.environ.get("PI_CODING_AGENT_DIR") and Path(os.environ["PI_CODING_AGENT_DIR"]).expanduser().resolve() != home / ".pi/agent":
+    if args.workbench == "only":
+        harness_names = []
+        names = [WORKBENCH_NAME]
+    else:
+        harness_names = list(HARNESS_NAMES) if args.harness == "all" else [args.harness]
+        include_workbench = args.workbench == "auto" and args.harness == "all"
+        names = harness_names + ([WORKBENCH_NAME] if include_workbench else [])
+    if "pi" in harness_names and os.environ.get("PI_CODING_AGENT_DIR") and Path(os.environ["PI_CODING_AGENT_DIR"]).expanduser().resolve() != home / ".pi/agent":
         raise EnvError("This source manages ~/.pi/agent; unset PI_CODING_AGENT_DIR before applying")
-    deployments = {name: deployment_for(ROOT, home, name) for name in names}
+    deployments = {name: deployment_for_target(ROOT, home, name) for name in names}
     state = load_state(home)
-    plans = {name: reconcile(ROOT, home, name, deployments[name], state["harnesses"].get(name, {})) for name in names}
-    packages = missing_packages(ROOT, home) if "pi" in names and not args.install_only else []
+    plans = {name: reconcile(ROOT, home, name, deployments[name], target_state(state, name)) for name in names}
+    packages = missing_packages(ROOT, home) if "pi" in harness_names and not args.install_only else []
     show_plan(names, deployments, plans, home, packages)
     manual = sorted({item for d in deployments.values() for item in d.manual})
     if args.check:
         for item in manual:
             print(f"MANUAL {item}")
         needs_work = bool(packages or manual or any(p.actions or p.takeovers for p in plans.values()))
-        needs_work |= any(not executable(name, home) for name in names)
+        needs_work |= any(not executable(name, home) for name in harness_names)
         needs_work |= any(not executable(dep, home) for d in deployments.values() for dep in d.dependencies)
         if not needs_work:
-            print("Configuration ready. Model login and live MCP connections are NOT verified.")
+            if harness_names:
+                print("Configuration ready. Model login and live MCP connections are NOT verified.")
+            else:
+                print("Configuration ready.")
         return 1 if needs_work else 0
     takeovers = {item for p in plans.values() for item in p.takeovers}
     if takeovers and not args.take_over and not args.install_only:
         confirm("Take over the listed existing configuration items?")
-    required = set(names) | {dep for d in deployments.values() for dep in d.dependencies}
+    required = set(harness_names) | {dep for d in deployments.values() for dep in d.dependencies}
     has_installs = bool(packages or any(not executable(name, home) for name in required))
     has_config_changes = not args.install_only and any(p.actions for p in plans.values())
     if not args.yes:
@@ -733,21 +964,21 @@ def main(argv=None):
     with state_lock(home):
         # Recheck under the lock; a different run may have completed since preview.
         state = load_state(home)
-        locked = {name: reconcile(ROOT, home, name, deployments[name], state["harnesses"].get(name, {})) for name in names}
+        locked = {name: reconcile(ROOT, home, name, deployments[name], target_state(state, name)) for name in names}
         if not args.take_over and {item for p in locked.values() for item in p.takeovers} - takeovers:
             raise EnvError("Configuration ownership changed; preview and confirm again")
         if not args.yes and not args.install_only and not has_config_changes and any(p.actions for p in locked.values()):
             raise EnvError("Configuration changed since preview; run again to review and confirm")
-        ensure_installed(home, names, deployments)
+        ensure_installed(home, harness_names, deployments)
         if args.install_only:
-            print("Harness installation complete; configuration was not applied.")
+            print("Installation complete; configuration was not applied.")
             return 0
-        if "pi" in names:
+        if "pi" in harness_names:
             for source in missing_packages(ROOT, home):
                 run_command([executable("pi", home), "install", source, "--no-approve"], home)
         for name in names:
-            deployment = deployment_for(ROOT, home, name, materialize=True)
-            plan = reconcile(ROOT, home, name, deployment, state["harnesses"].get(name, {}))
+            deployment = deployment_for_target(ROOT, home, name, materialize=True)
+            plan = reconcile(ROOT, home, name, deployment, target_state(state, name))
             new_takeovers = plan.takeovers - takeovers
             # Native pi install adds only the package declarations we just requested.
             new_takeovers = {item for item in new_takeovers if not any(
@@ -755,13 +986,17 @@ def main(argv=None):
             if new_takeovers and not args.take_over:
                 raise EnvError("Configuration changed during installation; preview and confirm again")
             apply_plan(home, plan)
-            state["harnesses"][name] = plan.record
+            store_target_state(state, name, plan.record)
             atomic_write(target_path(home, STATE_PATH), json_text(state))
     print("Configuration applied. Credentials and sessions were not migrated.")
     for name in names:
-        print("Pi: run /reload, then /login if needed; verify MCP with pi mcp list." if name == "pi" else
-              "agy: restart (or /skills reload for skills), sign in if needed; inspect /mcp.")
-    for item in sorted({item for name in names for item in deployment_for(ROOT, home, name).manual}):
+        if name == "pi":
+            print("Pi: run /reload, then /login if needed; verify MCP with pi mcp list.")
+        elif name == "agy":
+            print("agy: restart (or /skills reload for skills), sign in if needed; inspect /mcp.")
+        else:
+            print("Workbench: restart lazygit if open, run `rex config reload` for Rex, and ensure ~/Library/pnpm/bin is on PATH for difit.")
+    for item in sorted({item for name in names for item in deployment_for_target(ROOT, home, name).manual}):
         print(f"MANUAL {item}")
     return 0
 

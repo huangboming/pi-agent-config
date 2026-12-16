@@ -1,16 +1,23 @@
-.PHONY: install setup check update test
+.PHONY: install setup check workbench workbench-check update test
 
 HARNESS ?= all
+WORKBENCH ?= auto
 ARGS ?=
 
 install:
-	./scripts/setup.sh --harness $(HARNESS) --install-only $(ARGS)
+	./scripts/setup.sh --harness $(HARNESS) --workbench $(WORKBENCH) --install-only $(ARGS)
 
 setup:
-	./scripts/setup.sh --harness $(HARNESS) $(ARGS)
+	./scripts/setup.sh --harness $(HARNESS) --workbench $(WORKBENCH) $(ARGS)
 
 check:
-	./scripts/setup.sh --harness $(HARNESS) --check $(ARGS)
+	./scripts/setup.sh --harness $(HARNESS) --workbench $(WORKBENCH) --check $(ARGS)
+
+workbench:
+	./scripts/setup.sh --workbench only $(ARGS)
+
+workbench-check:
+	./scripts/setup.sh --workbench only --check $(ARGS)
 
 update:
 	@case "$(HARNESS)" in \
