@@ -14,6 +14,7 @@ Prepare and submit a clean, reviewable GitHub pull request—or sync an existing
 - **No duplicate PRs:** Check existing open PRs for the current branch (`gh pr list --head <branch>`) before proposing `gh pr create`.
 - **Explicit confirmation before remote mutations:** Never run `git push`, force-push, `gh pr create`, `gh pr edit`, or `gh pr merge` until the user approves the preview (unless the user already explicitly authorized immediate submission/merge in the request).
 - **Honest validation:** Never skip or hide failing checks. Reuse validation that already passed after the last related modification rather than redundantly re-running identical suites.
+- **Verification evidence only:** The PR body `## Verification` section records reproducible commands, results, unavailable gates, and cross-repository prerequisites only. Keep internal workflow artifacts—adversarial review rounds, reviewer model or thinking settings, and session notes—in task timeline comments and chat instead of copying handoff summaries into the PR body.
 
 ## Workflow
 
