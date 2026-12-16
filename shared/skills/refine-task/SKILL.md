@@ -36,7 +36,9 @@ Skip ceremonial questions when codebase evidence and the user's prompt already s
 
 ### 4. Preview Proposed Task Contract
 Present the full proposed `title` and Markdown `description` per [card-contract.md](../vikunja/references/card-contract.md) and wait for explicit approval:
-- If exploration shows the scope is too large for one coherent execution task—especially when spanning **> 2 independent runtimes/bindings/services**, or mixing a **core contract redesign with multi-binding migrations and binary/archive release rebuilds**—proactively propose splitting it into an ordered sequence of focused cards with explicit prerequisite links in each `## DoR` and preview the set together (keep a single card only if the user explicitly prefers it).
+- Follow the card-granularity boundary in [card-contract.md](../vikunja/references/card-contract.md) (**1 refined card = 1 independent delivery unit**, defaulting to **1 branch / 1 PR** for code changes):
+  - **Do not over-split** tightly coupled work or related low-risk small items in the same repo/theme that naturally review and merge in one PR—capture them as stages in `## 设计方案` or checkboxes in `## DoD` on a single card.
+  - **Proactively propose splitting** into an ordered sequence of cards (with explicit prerequisite links in each `## DoR`, previewed together) only when a real merge or blast-radius boundary exists—such as separate repositories, **> 2 independent runtimes/bindings/services**, mixing a **core contract redesign with downstream migrations or binary/archive release rebuilds**, or independent items where blocking one should not stall another (keep a single card if the user explicitly prefers it).
 - Include natural stage boundaries in `## 设计方案` for multi-stage work (omit `## 设计方案` only for trivial changes), and include exact verification commands plus agreed post-review `create-pr` or isolated live test scenarios in `## DoD`.
 
 ### 5. Persist to Vikunja & Stop

@@ -2,6 +2,17 @@
 
 Read this reference when creating, refining, updating a task's `description`, or retroactively backfilling a card.
 
+## Card Unit & Scope Boundary
+- **Default unit (`1 card = 1 independent delivery unit`):** For code changes, default to **1 refined card = 1 task branch = 1 PR** (which may contain multiple stage commits). For non-code investigations, spikes, or design work, **1 card = 1 verifiable conclusion or document**.
+- **Keep in 1 card (do not over-split):**
+  - Tightly coupled steps for one goal or contract change (implementation + callers + tests + docs).
+  - Related, low-risk small items in the same repository and theme that naturally review and ship together in one PR—do not split them into separate cards purely for granularity neatness.
+  - Intermediate steps that cannot be independently verified or merged (keep them as stages in `## 设计方案` or checkboxes in `## DoD`).
+- **Split into multiple cards (linked via `## DoR` prerequisites) only when:**
+  - Parts have a clean dependency boundary and benefit from independent review/merge (e.g., core contract redesign before downstream multi-binding migrations or release/archive rebuilds).
+  - Changes are independent enough that review rework or blocking on one should not stall merging the other.
+  - Work spans different repositories (a card binds to one repo/worktree) or **> 2 independent runtimes/bindings/services**.
+
 ## Title Format
 - Prefix every title with the target project name: `<项目>：<动作> + <对象/范围> + <目标或结果>`.
 - Resolve `<项目>` from the explicitly discussed project, or default to the current repository name (ask first if neither is clear).
