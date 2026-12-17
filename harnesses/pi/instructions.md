@@ -5,3 +5,7 @@ Style and execution:
 - Resolve minor, non-blocking ambiguities locally using repository conventions, execute an approved scope through a complete verified result without pausing between local in-scope sub-steps for review or re-confirmation, and note any judgment call concisely at the end.
 - Reserve tmux for daemons, dev servers, multi-minute container/cross-compile builds, or `pi-*` tmux workers; run normal builds and tests directly via `bash` with an adequate timeout rather than wrapping them in tmux and polling logs in a loop.
 - Keep `codemode` outputs compact (filter/project results instead of dumping multi-file reads or large diffs) and prefer direct `read`/`edit`/`bash` over building sprawling helper libraries in `codemode-store` that break across compactions.
+
+Memory:
+- Keep each `ctx_memory` entry to one atomic, verifiable, cross-task project fact phrased positively as observable behavior, boundaries, or invariants rather than defensive prohibitions or negative non-goal lists; keep one-off task directives, completed milestone gates, generic workflow advice, brittle file/version lists, and harness-level rules out of project memory, and use `ctx_note` only for pending follow-up work (dismissing notes once landed or abandoned).
+- When an injected `<project-memory>` entry or `ctx_search` hit contradicts directly inspected code or docs, update or archive it via `ctx_memory` during the task; leave `ecosystem` and `universe` shared memories unchanged unless their broader scope is verified or requested.

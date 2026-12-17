@@ -31,3 +31,4 @@ test:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s shared/tests -v
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s harnesses/agy/tests -v
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s harnesses/pi/skills/curate-memory/tests -v

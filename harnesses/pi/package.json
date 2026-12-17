@@ -3,6 +3,7 @@
   "private": true,
   "pi": {
     "extensions": ["extensions"],
+    "skills": ["skills"],
     "themes": ["themes"]
   }
 }

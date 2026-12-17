@@ -65,6 +65,12 @@ The `packages` array in [`settings.json`](settings.json) declares these extensio
 
 Versions are deliberately omitted so the packages can track current releases alongside Pi. Setup installs missing packages, but does not proactively update installed ones. Run `pi update --extensions` to explicitly update them. Package-specific local settings, credentials, and conversation data remain outside the repository unless explicitly managed below.
 
+## Bundled skills
+
+`harnesses/pi/package.json` loads Pi-native skills from `harnesses/pi/skills/` alongside bundled extensions and themes:
+
+- [`curate-memory`](../skills/curate-memory/SKILL.md): Audits, verifies, rewrites, deduplicates, and cleans up a project's Magic Context memories and notes against the live repository using a read-only SQLite inspector (`scripts/inspect_memories.py`) and `ctx_memory`/`ctx_note` mutations.
+
 ## Fullscreen keybindings
 
 [`keybindings.json`](keybindings.json) adds four fullscreen navigation shortcuts:
