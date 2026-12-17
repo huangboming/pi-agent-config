@@ -1,0 +1,19 @@
+{
+  "editor": {
+    "maxTabs": 8,
+    "openFilesInNewWindow": false,
+    "openFolderInNewWindow": false
+  },
+  "tree": {
+    "previewOnClick": true
+  },
+  "markdown": {
+    "remoteImages": false
+  },
+  "git": {
+    "enabled": false
+  },
+  "keyboard": {
+    "keymap": "vscode"
+  }
+}

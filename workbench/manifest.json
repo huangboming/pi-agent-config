@@ -14,6 +14,11 @@
       "binary": "difit",
       "manager": "pnpm",
       "package": "difit"
+    },
+    {
+      "binary": "winc",
+      "manager": "brew-cask",
+      "package": "winc"
     }
   ],
   "files": [
@@ -28,6 +33,10 @@
     {
       "source": "rex/init.lua",
       "target": ".config/rex/init.lua"
+    },
+    {
+      "source": "winc/config.json",
+      "target": "Library/Application Support/winc/config.json"
     }
   ],
   "git_includes": [

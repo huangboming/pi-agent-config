@@ -80,6 +80,7 @@ class EnvironmentTests(unittest.TestCase):
             "lazygit",
             "delta",
             "difit",
+            "winc",
             "gitleaks",
             "osv-scanner",
             "semgrep",
@@ -761,6 +762,7 @@ class EnvironmentTests(unittest.TestCase):
         preview = self.run_setup("--workbench", "only", "--check", expected=1)
         self.assertIn("[workbench]", preview)
         self.assertIn("WRITE Library/Application Support/lazygit/config.yml", preview)
+        self.assertIn("WRITE Library/Application Support/winc/config.json", preview)
         self.assertIn("ADD .gitconfig: include.path[~/.config/agent-environment/git-delta.gitconfig]", preview)
         self.assertFalse((self.home / env.STATE_PATH).exists())
 
@@ -768,9 +770,11 @@ class EnvironmentTests(unittest.TestCase):
         lazygit_cfg = self.home / "Library/Application Support/lazygit/config.yml"
         delta_cfg = self.home / ".config/agent-environment/git-delta.gitconfig"
         rex_cfg = self.home / ".config/rex/init.lua"
+        winc_cfg = self.home / "Library/Application Support/winc/config.json"
         self.assertEqual(lazygit_cfg.read_text(), (self.root / "workbench/lazygit/config.yml").read_text())
         self.assertEqual(delta_cfg.read_text(), (self.root / "workbench/git/delta.gitconfig").read_text())
         self.assertEqual(rex_cfg.read_text(), (self.root / "workbench/rex/init.lua").read_text())
+        self.assertEqual(winc_cfg.read_text(), (self.root / "workbench/winc/config.json").read_text())
         git_env = dict(os.environ, HOME=str(self.home))
         resolved_pager = subprocess.check_output(
             ["git", "config", "--file", str(gitconfig), "--includes", "--get", "core.pager"],
@@ -823,11 +827,12 @@ class EnvironmentTests(unittest.TestCase):
         ).splitlines()
         self.assertEqual(includes, ["~/.config/agent-environment/git-delta.gitconfig"])
 
-    def test_workbench_installs_brew_formula_and_pnpm_global_dependencies(self):
+    def test_workbench_installs_brew_formula_cask_and_pnpm_global_dependencies(self):
         manifest_path = self.root / "workbench/manifest.json"
         manifest = json.loads(manifest_path.read_text())
         manifest["dependencies"] = [
             {"binary": "mock-delta-bin", "manager": "brew", "package": "mock-delta-pkg"},
+            {"binary": "mock-winc-bin", "manager": "brew-cask", "package": "mock-winc-pkg"},
             {"binary": "mock-difit-bin", "manager": "pnpm", "package": "mock-difit-pkg"},
         ]
         manifest_path.write_text(json.dumps(manifest))
@@ -843,6 +848,11 @@ class EnvironmentTests(unittest.TestCase):
             "    target = home / '.local/bin/mock-delta-bin'\n"
             "    target.parent.mkdir(parents=True, exist_ok=True)\n"
             "    target.write_text('#!/bin/sh\\necho 1.0.0\\n')\n"
+            "    target.chmod(0o755)\n"
+            "if args[:2] == ['install', '--cask'] and 'mock-winc-pkg' in args[2:]:\n"
+            "    target = home / '.local/bin/mock-winc-bin'\n"
+            "    target.parent.mkdir(parents=True, exist_ok=True)\n"
+            "    target.write_text('#!/bin/sh')\n"
             "    target.chmod(0o755)\n"
         )
         brew.chmod(0o755)
@@ -865,11 +875,14 @@ class EnvironmentTests(unittest.TestCase):
         with patch.dict(os.environ, {"PATH": f"{self.bin}:/usr/bin:/bin"}):
             preview = self.run_setup("--workbench", "only", "--check", expected=1)
             self.assertIn("INSTALL dependency: mock-delta-bin (brew: mock-delta-pkg)", preview)
+            self.assertIn("INSTALL dependency: mock-winc-bin (brew-cask: mock-winc-pkg)", preview)
             self.assertIn("INSTALL dependency: mock-difit-bin (pnpm: mock-difit-pkg)", preview)
             self.run_setup("--workbench", "only", "--install-only", "--yes")
         self.assertIn(["brew", "install", "mock-delta-pkg"], self.calls())
+        self.assertIn(["brew", "install", "--cask", "mock-winc-pkg"], self.calls())
         self.assertIn(["pnpm", "add", "-g", "mock-difit-pkg"], self.calls())
         self.assertTrue((self.home / ".local/bin/mock-delta-bin").is_file())
+        self.assertTrue((self.home / ".local/bin/mock-winc-bin").is_file())
         self.assertTrue((self.home / "Library/pnpm/bin/mock-difit-bin").is_file())
         self.assertFalse((self.home / env.STATE_PATH).exists())
 

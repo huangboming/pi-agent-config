@@ -459,7 +459,7 @@ def deployment_for_workbench(root, home):
         package = item.get("package", binary)
         if not isinstance(binary, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", binary):
             raise EnvError(f"workbench: invalid dependency binary name: {binary!r}")
-        if manager not in ("brew", "pnpm"):
+        if manager not in ("brew", "brew-cask", "pnpm"):
             raise EnvError(f"workbench: unsupported dependency manager for {binary}: {manager!r}")
         if not isinstance(package, str) or not package or package.startswith("-") or any(ch.isspace() for ch in package):
             raise EnvError(f"workbench: invalid dependency package for {binary}: {package!r}")
@@ -779,18 +779,22 @@ def ensure_installed(home, harness_names, deployments):
         if binary not in HARNESS_NAMES and not executable(binary, home)
     ]
     brew_deps = [dep for dep in missing_tools if dep.manager == "brew"]
+    cask_deps = [dep for dep in missing_tools if dep.manager == "brew-cask"]
     pnpm_deps = [dep for dep in missing_tools if dep.manager == "pnpm"]
-    if pnpm_deps and not executable("pnpm", home) and all(dep.binary != "pnpm" for dep in brew_deps):
+    if pnpm_deps and not executable("pnpm", home) and all(dep.binary != "pnpm" for dep in brew_deps + cask_deps):
         brew_deps.append(Dependency("pnpm", "brew", "pnpm"))
-    if brew_deps:
+    if brew_deps or cask_deps:
         brew = executable("brew", home)
         if not brew:
             installer("https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh", "/bin/bash", home)
             brew = executable("brew", home)
         if not brew:
             raise EnvError("Homebrew is unavailable; install the listed dependencies and retry")
-        run_command([brew, "install", *[dep.package for dep in brew_deps]], home)
-        for dep in brew_deps:
+        if brew_deps:
+            run_command([brew, "install", *[dep.package for dep in brew_deps]], home)
+        if cask_deps:
+            run_command([brew, "install", "--cask", *[dep.package for dep in cask_deps]], home)
+        for dep in brew_deps + cask_deps:
             if not executable(dep.binary, home):
                 raise EnvError(f"Dependency {dep.binary} is still unavailable after installation")
     if pnpm_deps:
@@ -843,7 +847,7 @@ def show_plan(names, deployments, plans, home, packages):
     if needs_pnpm and not executable("pnpm", home) and "pnpm" not in all_deps:
         print("  INSTALL dependency: pnpm")
     needs_brew = any(
-        dep.manager == "brew" and not executable(binary, home)
+        dep.manager in ("brew", "brew-cask") and not executable(binary, home)
         for binary, dep in all_deps.items()
         if binary not in HARNESS_NAMES
     ) or (needs_pnpm and not executable("pnpm", home))
@@ -995,7 +999,7 @@ def main(argv=None):
         elif name == "agy":
             print("agy: restart (or /skills reload for skills), sign in if needed; inspect /mcp.")
         else:
-            print("Workbench: restart lazygit if open, run `rex config reload` for Rex, and ensure ~/Library/pnpm/bin is on PATH for difit.")
+            print("Workbench: restart lazygit and Winc if open, run `rex config reload` for Rex, and ensure ~/Library/pnpm/bin is on PATH for difit.")
     for item in sorted({item for name in names for item in deployment_for_target(ROOT, home, name).manual}):
         print(f"MANUAL {item}")
     return 0

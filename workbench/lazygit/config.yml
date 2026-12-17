@@ -55,11 +55,11 @@ customCommands:
       '
   - key: "E"
     context: "worktrees"
-    description: "Open selected worktree in VS Code (reuse window)"
+    description: "Open selected worktree in Winc (reuse window)"
     output: none
-    command: "code -r {{ .SelectedWorktree.Path | quote }}"
+    command: "winc {{ .SelectedWorktree.Path | quote }}"
   - key: "E"
     context: "files, commits, status, subCommits, localBranches"
-    description: "Open current worktree in VS Code (reuse window)"
+    description: "Open current worktree in Winc (reuse window)"
     output: none
-    command: "code -r ."
+    command: "winc ."
