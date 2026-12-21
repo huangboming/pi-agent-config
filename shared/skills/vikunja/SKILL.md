@@ -42,7 +42,9 @@ Moving into a full bucket fails with HTTP `412`. Always scan the board before mo
 *(Enter only on explicit start/move/resume/rework intent—never on read-only pulls. Use [run-task](../run-task/SKILL.md) only when explicitly asked to execute end-to-end.)*
 1. Scan `Work` buckets and locate the target task. If it lacks `DoR`/`DoD`, run [refine-task](../refine-task/SKILL.md) (or Workflow 1) first.
 2. Check `Doing` (`limit = 1`):
-   - **If `1/1`:** Execute a single-sequence swap only if the user already specified both the disposition/blocker for the active card and the next card (verify destination `< limit`, update `## Blocked` + append `**Handoff**` if substantive progress exists, move active card out, then move new card in). Otherwise stop, show the current `Doing` card, and ask whether to move it to `Wait for Review`, `Blocked` (with reason), `Delivered`, or `Commit to do`.
+   - **If `1/1`:**
+     - Execute a single-sequence swap **only** if the user already specified both the disposition/blocker for the active card and the next card (verify destination `< limit`, update `## Blocked` + append `**Handoff**` if substantive progress exists, move active card out, then move new card in).
+     - Otherwise stop, show the current `Doing` card, and ask whether to move it to `Wait for Review`, `Blocked` (with reason), `Delivered`, or `Commit to do`.
    - **Once `0/1`:** Detach `refined` if attached; remove `## Blocked` if resuming from `Blocked`; move into `Doing` (`task_bucket_update`); read target `description` + latest 5 comments (`task_comments_list`) and verify against local Git state. Adopt the contract (if the user only asked to move the card without coding, summarize and wait).
 3. **Explicit resume of active `Doing`:** Read target `description` + latest 5 comments, verify local Git state, and resume without moving the card.
 
@@ -69,10 +71,12 @@ Use the connected Vikunja MCP server through the current harness's tool interfac
 
 ### ID Resolution & Two-Step Lean Fetch
 1. **Resolve IDs dynamically:** Never hardcode project, view, bucket, task, or label IDs across servers. Resolve `#N` / `任务 N` on `Work` against project-scoped `index` first (fall back to global `id` only if no `index` matches; confirm if ambiguous). Always report tasks as `#<index> (ID <id>)`—never substitute the raw global `id` as `#<id>` in follow-up replies.
-2. **Step 1 — Skeleton board scan (mandatory):** Always pass `fields` on list/read calls. On `project_view_buckets_tasks_list`, default to `filter: "done = false"` (omit `filter` only when explicitly searching archived `Delivered` cards) and **always prefix paths with `items.`** (omitting `items.` silently returns `{}`). Never pull `tasks.description` during a board scan. Reuse `refined`'s `labels.id` from the scan when already present instead of calling `labels_list`.
+2. **Step 1 — Skeleton board scan (mandatory):**
+   - Always pass `fields` on list/read calls and never fetch `tasks.description` during a board scan.
+   - On `project_view_buckets_tasks_list`, default to `filter: "done = false"` (omit only when explicitly searching archived `Delivered` cards) and **always prefix paths with `items.`** (omitting `items.` silently returns `{}`).
+   - Reuse `refined`'s `labels.id` from the scan when already present instead of calling `labels_list`.
 3. **Step 2 — Single-card detail read:** Fetch full `description` only for the target `task` via `tasks_read` with `fields`, and fetch comments via `task_comments_list` (`order_by: "desc"`, `per_page: 5`, `fields`). **Never use `expand: ["comments"]`** (unbounded).
-4. **Pi `codemode` return discipline:** In addition to `fields`, `return` only the minimal structured summary needed for the current step—never return raw unprojected API objects.
-5. **Direct `do_action` + `find_action` fallback:** Call the 4 verified `do_action` operations below directly with the documented argument keys; call `find_action` only if the server rejects arguments or for unlisted actions.
+4. **Direct `do_action` + `find_action` fallback:** Call the 4 verified `do_action` operations below directly with the documented argument keys; call `find_action` only if the server rejects arguments or for unlisted actions.
 
 ### Verified Operation Reference
 

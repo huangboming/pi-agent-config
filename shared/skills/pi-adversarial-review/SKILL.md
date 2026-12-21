@@ -1,6 +1,6 @@
 ---
 name: pi-adversarial-review
-description: Run a read-only adversarial review of diffs or plans via Pi (tmux). Never edits code.
+description: Run a cold-start, read-only adversarial review of diffs or plans in an isolated Pi (tmux) session to avoid author self-grading; use review for contextual in-session PR or architecture reviews.
 compatibility: Requires git, tmux, jq, shasum, Pi, and the selected Pi model (default openai-codex/gpt-6.3-astra).
 ---
 
@@ -10,7 +10,12 @@ Launch an independent reviewer in an interactive Pi `tmux` session to challenge 
 
 ## Boundaries
 
-- **Read-only reviewer & fail-closed model routing:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md) automatically (the orchestrator does not need to read it), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and defaults to `openai-codex/gpt-6.3-astra` (`medium`), overridable via `--model` and `--thinking`. Keep `openai-codex/gpt-6.3-astra` (`medium`) as the canonical reviewer—never carry another model's thinking level (such as `max`) onto `gpt-6.3-astra`, and if the reviewer stalls, hits quota, or returns `Wait status: failed`, close/report fail-closed instead of silently substituting an unapproved model. If a local model is explicitly chosen for a pre-check, note it as degraded coverage in the handoff.
+- **Read-only reviewer:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md) automatically (do not read it in the orchestrator), disables extensions/skills/prompts, and exposes only `read,bash` (no `edit,write`).
+- **Fail-closed model routing:**
+  - Canonical default is `openai-codex/gpt-6.3-astra` (`medium`), overridable via `--model` and `--thinking`.
+  - Never carry another model's elevated thinking level (such as `max`) onto `gpt-6.3-astra`.
+  - If the reviewer stalls, hits quota, or returns `Wait status: failed`, close and report fail-closed instead of silently substituting an unapproved model.
+  - If a local model is explicitly requested for a pre-check, note it as degraded coverage in the handoff.
 - **Dirty worktree friendly:** Unlike `pi-stage-execute`, dirty worktrees, staged changes, and detached `HEAD` are allowed. `launch-review.sh` hashes the worktree state at launch so `wait-review.sh` and `inspect-review.sh` detect any unexpected mutation.
 - **Trusted repos only:** Pi has no built-in sandbox; run only in a trusted repository.
 - **Bounded-wait handoff (no timer or ad-hoc polling):** After launching the review session, report `tmux attach-session -t <session>` (and `tmux switch-client -t <session>` if inside `tmux`) so the user can watch live if desired, then immediately run [wait-review.sh](./scripts/wait-review.sh) (default `--timeout 240`). `wait-review.sh` blocks locally with zero LLM turns, returns immediately with worktree integrity and the persisted final response on completion (`exit 0`), exits non-zero with `Wait status: failed` on error/abort/empty output, or emits a compact 240s progress heartbeat (`Wait status: running`) that refreshes prompt cache warmth. Re-run `wait-review.sh` while progress advances (up to 4 windows / ~16m before pausing to inspect or consult the user; run `inspect-review.sh` immediately and abort/retry rather than waiting more windows if the first window emits `Warning:` with `0 toolResult` or progress stalls). Never schedule cron/timers, run `sleep`, or poll `tmux` / `inspect-review.sh` in a loop.

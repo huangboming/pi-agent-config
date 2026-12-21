@@ -1,6 +1,6 @@
 ---
 name: review
-description: Perform an in-session read-only code, PR, or plan review and persist the full report to .agents/reviews/ while returning a concise chat summary.
+description: Perform an in-session read-only code, PR, or plan review using current conversation context, persisting the full report to .agents/reviews/ with a concise chat summary; use pi-adversarial-review for cold-start independent checks.
 ---
 
 # Review

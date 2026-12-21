@@ -9,7 +9,10 @@ Prepare and submit a clean, reviewable GitHub pull request—or sync an existing
 
 ## Hard Invariants
 
-- **Never PR from the default branch:** Confirm the target is a dedicated task branch (not `main`/`master`). If invoked from a main checkout on `main`/`master` for a task branch checked out in a linked worktree (e.g., `<repo>/.agents/worktrees/<slug>` from `run-task`), run all branch checks, optional `CHANGELOG`/doc commits, and push commands inside that linked worktree without switching the main checkout's branch. Otherwise, if on the default branch or if unrelated dirty files exist in the target worktree, stop and report instead of mutating Git state silently.
+- **Never PR from the default branch:**
+  - Confirm the target is a dedicated task branch (not `main`/`master`).
+  - If invoked from a main checkout on `main`/`master` for a task branch in a linked worktree (e.g., `<repo>/.agents/worktrees/<slug>`), run all checks, optional `CHANGELOG`/doc commits, and push commands inside that linked worktree without switching the main checkout's branch.
+  - Otherwise, if on the default branch or if unrelated dirty files exist in the target worktree, stop and report instead of mutating Git state.
 - **Repository instructions first:** Read the target repository's `AGENTS.md`, plus optional `.github/pull_request_template.md` and `.agents/create-pr.md` (if present), and inspect recent PR/commit history before preparing the PR so project-specific gates, target branches, templates, and doc requirements (e.g., `DESIGN.md`) are loaded on demand without bloating `AGENTS.md`.
 - **No duplicate PRs:** Check existing open PRs for the current branch (`gh pr list --head <branch>`) before proposing `gh pr create`.
 - **Explicit confirmation before remote mutations:** Never run `git push`, force-push, `gh pr create`, `gh pr edit`, or `gh pr merge` until the user approves the preview (unless the user already explicitly authorized immediate submission/merge in the request).
@@ -34,9 +37,12 @@ Prepare and submit a clean, reviewable GitHub pull request—or sync an existing
 2. Run any remaining required validation checks for the branch diff plus `git diff --check <base>...HEAD`. Stop and report if a required check fails.
 
 ### 3. Preview & Confirm Before Push
-Present a concise preview in chat and wait for explicit confirmation before pushing or creating the PR. General sign-offs such as "我 review 过没问题，可以继续推进" or "可以准备 PR" authorize preparing the PR through this preview only—skip this preview **only** when the user explicitly authorizes immediate push/submission without preview (e.g., "直接提交 PR", "直接 push 提 PR", "提交完 PR 等 CI 过了合入"):
+- **Always pause at preview by default:** General sign-offs (e.g., "我 review 过没问题，可以继续推进", "可以准备 PR") authorize preparing up to this preview only—wait for explicit confirmation before pushing or creating the PR.
+- **Skip preview only on explicit push/submit authorization:** e.g., "直接提交 PR", "直接 push 提 PR", or "提交完 PR 等 CI 过了合入".
+
+Include in the concise chat preview:
 - **Branch & mode:** `<head>` -> `<base>` (`ready` vs `--draft`; default to `--draft` for exploratory/experimental changes)
-- **PR title & body:** Write the PR title and body in English unless repository conventions specify otherwise. Use a Conventional Commit title (`<type>(optional-scope): <summary>`, max 72 chars) unless repo rules specify otherwise. Use `.github/pull_request_template.md` or `.agents/create-pr.md` body contract when present; otherwise use concise sections (`## Summary`, `## Problem`, `## Proposed Solution`, `## Key Changes`, `## Verification` with exact commands and results).
+- **PR title & body:** English unless repository conventions specify otherwise; Conventional Commit title (`<type>(optional-scope): <summary>`, max 72 chars). Follow `.github/pull_request_template.md` or `.agents/create-pr.md` when present; otherwise use `## Summary`, `## Problem`, `## Proposed Solution`, `## Key Changes`, and `## Verification` (exact commands and results).
 - **CHANGELOG / docs status:** Updated commit hash or explicit reason skipped
 - **Commands to run:** Exact `git push` and `gh pr create` (or `gh pr edit`) commands
 
