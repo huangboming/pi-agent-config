@@ -82,6 +82,7 @@ class EnvironmentTests(unittest.TestCase):
             "difit",
             "winc",
             "curl-impersonate",
+            "fresh",
             "gitleaks",
             "osv-scanner",
             "semgrep",
@@ -764,6 +765,7 @@ class EnvironmentTests(unittest.TestCase):
         self.assertIn("[workbench]", preview)
         self.assertIn("WRITE Library/Application Support/lazygit/config.yml", preview)
         self.assertIn("WRITE Library/Application Support/winc/config.json", preview)
+        self.assertIn("WRITE .config/fresh/config.json", preview)
         self.assertIn("ADD .gitconfig: include.path[~/.config/agent-environment/git-delta.gitconfig]", preview)
         self.assertFalse((self.home / env.STATE_PATH).exists())
 
@@ -772,10 +774,12 @@ class EnvironmentTests(unittest.TestCase):
         delta_cfg = self.home / ".config/agent-environment/git-delta.gitconfig"
         rex_cfg = self.home / ".config/rex/init.lua"
         winc_cfg = self.home / "Library/Application Support/winc/config.json"
+        fresh_cfg = self.home / ".config/fresh/config.json"
         self.assertEqual(lazygit_cfg.read_text(), (self.root / "workbench/lazygit/config.yml").read_text())
         self.assertEqual(delta_cfg.read_text(), (self.root / "workbench/git/delta.gitconfig").read_text())
         self.assertEqual(rex_cfg.read_text(), (self.root / "workbench/rex/init.lua").read_text())
         self.assertEqual(winc_cfg.read_text(), (self.root / "workbench/winc/config.json").read_text())
+        self.assertEqual(fresh_cfg.read_text(), (self.root / "workbench/fresh/config.json").read_text())
         git_env = dict(os.environ, HOME=str(self.home))
         resolved_pager = subprocess.check_output(
             ["git", "config", "--file", str(gitconfig), "--includes", "--get", "core.pager"],

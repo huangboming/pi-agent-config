@@ -1,0 +1,22 @@
+{
+  "version": 4,
+  "theme": "builtin://light",
+  "self_update": false,
+  "editor": {
+    "auto_save_enabled": true,
+    "auto_save_interval_secs": 5,
+    "show_tilde": false,
+    "ensure_final_newline_on_save": true
+  },
+  "file_explorer": {
+    "width": "22%",
+    "follow_active_buffer": true
+  },
+  "languages": {
+    "markdown": {
+      "page_view": true,
+      "page_width": 84,
+      "auto_surround": true
+    }
+  }
+}

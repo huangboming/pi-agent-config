@@ -62,11 +62,13 @@ Declared in [`manifest.json`](manifest.json):
   - `difit` (pnpm global: `difit`) — local GitHub-style diff viewer with live reload
   - `winc` (Homebrew cask: `winc`) — lightweight project overview, previews, and LSP-aware editing
   - `curl-impersonate` (Homebrew: `curl-impersonate`) — browser-like TLS fetcher for `pi-web-access` direct page retrieval (`curl_chrome146`)
+  - `fresh` (Homebrew: `fresh-editor`) — desktop-keybinding terminal text/Markdown editor for in-Rex notes and journaling
 - **Configuration files**
   - [`lazygit/config.yml`](lazygit/config.yml) -> `~/Library/Application Support/lazygit/config.yml`
   - [`git/delta.gitconfig`](git/delta.gitconfig) -> `~/.config/agent-environment/git-delta.gitconfig`, attached via a single managed `include.path` entry in `~/.gitconfig` so personal `user.*` and SSH `url.*.insteadOf` settings remain untouched
   - [`rex/init.lua`](rex/init.lua) -> `~/.config/rex/init.lua` (reload with `Ctrl+A` then `r`, or `rex config reload`)
-  - [`winc/config.json`](winc/config.json) -> `~/Library/Application Support/winc/config.json` (single-window reuse for folders and files, click-to-preview file tree, 8-tab cap, offline Markdown images, Git module disabled, and VS Code keymap)
+  - [`winc/config.json`](winc/config.json) -> `~/Library/Application Support/winc/config.json` (font size 13, single-window reuse for folders and files, click-to-preview file tree, 8-tab cap, offline Markdown images, Git module disabled, and VS Code keymap)
+  - [`fresh/config.json`](fresh/config.json) -> `~/.config/fresh/config.json` (light theme, 5s auto-save, centered Markdown page view, file explorer tracking active buffer, and Homebrew-friendly `self_update: false`)
 
 ## Commands
 

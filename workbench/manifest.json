@@ -24,6 +24,11 @@
       "binary": "curl-impersonate",
       "manager": "brew",
       "package": "curl-impersonate"
+    },
+    {
+      "binary": "fresh",
+      "manager": "brew",
+      "package": "fresh-editor"
     }
   ],
   "files": [
@@ -42,6 +47,10 @@
     {
       "source": "winc/config.json",
       "target": "Library/Application Support/winc/config.json"
+    },
+    {
+      "source": "fresh/config.json",
+      "target": ".config/fresh/config.json"
     }
   ],
   "git_includes": [
