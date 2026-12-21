@@ -257,6 +257,9 @@ while true; do
         elapsed=$(( now_epoch - turn_started_at ))
         (( elapsed < 0 )) && elapsed=0
         printf 'Wait status: %s\n' "$wait_status"
+        if [[ "$wait_status" == "failed" ]]; then
+          printf 'Next action: Inspect errorMessage and pane tail below, close via finish-test.sh, verify worktree cleanliness, and retry or report per skill policy.\n'
+        fi
         printf 'Elapsed: %ss\n' "$elapsed"
         printf 'Repository: %s\n' "$repo"
         printf 'Branch: %s\n' "$branch"
@@ -331,6 +334,11 @@ while true; do
     printf 'Progress: %s\n' "$progress_line"
     if [[ -n "$stall_warning" ]]; then
       printf '%s\n' "$stall_warning"
+      printf 'Next action: Run inspect-test.sh now and abort or retry instead of waiting another window.\n'
+    elif (( elapsed >= 960 )); then
+      printf 'Next action: Elapsed >= 16m (4 windows); run inspect-test.sh or consult the user before waiting further.\n'
+    else
+      printf 'Next action: Re-run wait-test.sh (do not schedule timers, run sleep, or poll tmux).\n'
     fi
     exit 0
   fi

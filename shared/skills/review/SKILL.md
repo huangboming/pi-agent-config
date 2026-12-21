@@ -10,7 +10,9 @@ Run a rigorous, adversarial, read-only review directly in the current session (n
 ## Boundaries
 
 - **Read-only on repository code and Git state:** Never modify, create, or delete any repository file **except** writing the review report under `<target-repo>/.agents/reviews/`. Never run mutating Git commands (`add`, `commit`, `checkout`, `reset`, `stash`, `clean`), auto-fixing linters, or commands with external side effects.
-- **Target repository resolution:** Resolve `<target-repo>` to the reviewed repository's main checkout (the parent directory of `git rev-parse --path-format=absolute --git-common-dir` for the target repo, or CWD when reviewing outside a Git repo). This ensures reviews run inside or against a linked worktree (e.g., `<main-repo>/.agents/worktrees/<slug>`) persist reports under `<main-repo>/.agents/reviews/` instead of dirtying the temporary worktree, and reviews invoked from a multi-repo parent directory write inside the reviewed child repo's `.agents/reviews/`.
+- **Target repository resolution:**
+  - Resolve `<target-repo>` to the reviewed repository's main checkout (parent of `git rev-parse --path-format=absolute --git-common-dir`, or CWD outside Git).
+  - Reviews against a linked worktree (`<main-repo>/.agents/worktrees/<slug>`) persist under `<main-repo>/.agents/reviews/` without dirtying the worktree; multi-repo parent invocations write into the reviewed child repo's `.agents/reviews/`.
 - **Worktree hygiene notice:** Check `git check-ignore -q .agents/reviews` in `<target-repo>`. If `.agents/reviews/` is not git-ignored, note in the chat summary that the saved report is untracked and should not be committed.
 
 ## Workflow
@@ -41,7 +43,9 @@ Inspect changed code alongside surrounding callers, contracts, tests, and docs. 
 
 ### 3. Persist Full Report to `.agents/reviews/`
 1. Ensure `<target-repo>/.agents/reviews/` exists.
-2. Choose a chronological, collision-safe filename: `<YYYYMMDD-HHMM>-<target-slug>.md` (for example, `20261214-1558-pr-339.md`, `20261214-1558-branch-feat-rpc.md`, or `20261214-1558-plan-auth.md`). Never overwrite an existing report—append `-r2`, `-r3`, etc. if the filename already exists. When issuing a follow-up report that supersedes an earlier review file for the same target, add a `- **Supersedes:** <prior-filename>` metadata line at the top so handoff readers know which report is authoritative.
+2. Choose a chronological, collision-safe filename: `<YYYYMMDD-HHMM>-<target-slug>.md` (e.g., `20261214-1558-pr-339.md`, `20261214-1558-branch-feat-rpc.md`, `20261214-1558-plan-auth.md`).
+   - Never overwrite an existing report—append `-r2`, `-r3`, etc. on collision.
+   - When superseding an earlier report for the same target, add `- **Supersedes:** <prior-filename>` at the top so handoff readers know which report is authoritative.
 3. Write the complete report in the user's language using this exact structure:
 
 ```markdown
@@ -80,4 +84,6 @@ Do **not** paste the entire report into chat. Reply concisely in the user's lang
 3. **Blocking summary:** One concise bullet per blocking finding (`<file>:<line>` — core issue), or `No blocking findings.`
 4. **Verification & blind spots:** One-line summary of checks run (or why skipped) and any major blind spot.
 
-**Optional Vikunja handoff (explicit request only):** Do **not** query or mutate Vikunja during routine reviews. Only when the user explicitly specifies a Vikunja card (e.g., `review #N`) or asks to attach the review to Vikunja, append a concise `**Review Feedback**` comment per [vikunja](../vikunja/SKILL.md) and [comments.md](../vikunja/references/comments.md) (`format: "markdown"`, recording the verdict, report file path, and blocking summary) without moving the card's bucket.
+**Optional Vikunja handoff (explicit request only):**
+- Never query or mutate Vikunja during routine reviews.
+- Only when explicitly asked to link a card (e.g., `review #N`), append a concise `**Review Feedback**` comment per [vikunja](../vikunja/SKILL.md) and [comments.md](../vikunja/references/comments.md) (`format: "markdown"`, recording verdict, report path, and blocking summary) without moving the card's bucket.

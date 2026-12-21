@@ -8,6 +8,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -575,6 +576,7 @@ class PiRedTeamSkillTests(unittest.TestCase):
         )
         self.assertEqual(wait_err.returncode, 1)
         self.assertIn("Wait status: failed", wait_err.stdout)
+        self.assertIn("Next action: Inspect errorMessage and pane tail below, close via finish-redteam.sh", wait_err.stdout)
         self.assertIn('"turnStatus": "failed"', wait_err.stdout)
         self.assertIn('"errorMessage": "rate limit exceeded"', wait_err.stdout)
 
@@ -714,6 +716,8 @@ class PiRedTeamSkillTests(unittest.TestCase):
                 )
                 self.assertEqual(waited.returncode, 1)
                 self.assertIn("Wait status: failed", waited.stdout)
+                self.assertIn(f"finish-{label}.sh", waited.stdout)
+                self.assertIn("Next action:", waited.stdout)
                 self.assertIn('"turnStatus": "failed"', waited.stdout)
                 self.assertIn('"errorMessage": "quota exhausted"', waited.stdout)
 
@@ -727,6 +731,103 @@ class PiRedTeamSkillTests(unittest.TestCase):
                 self.assertEqual(inspected.returncode, 0, inspected.stderr)
                 self.assertIn('"turnStatus": "failed"', inspected.stdout)
                 self.assertIn('"errorMessage": "quota exhausted"', inspected.stdout)
+
+    def test_wait_running_emits_jit_next_action_for_stall_and_long_elapsed(self):
+        repo = _init_git_repo(self.base / "repo-running-jit")
+        env = self._make_env(
+            {"local-vllm": {"baseUrl": "http://127.0.0.1:8000/v1"}},
+            {"mode": "ok", "models": ["deepseek-v4.1-flash"]},
+        )
+        launched = subprocess.run(
+            ["bash", str(LAUNCH_SCRIPT), "--repo", str(repo), "--session", "rt-jit"],
+            input="# Red-team target\n- Target root: test\n",
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(launched.returncode, 0, launched.stderr)
+        opts_path = self.tmux_state / "options.json"
+        opts = json.loads(opts_path.read_text(encoding="utf-8"))
+        pi_sid = opts["@red_team_pi_session_id"]
+        session_file = self.sessions_dir / f"20261221_{pi_sid}.jsonl"
+
+        # Case 1: stalled (no session file / pane unchanged) -> inspect and abort/retry.
+        stalled = subprocess.run(
+            ["bash", str(WAIT_SCRIPT), "--repo", str(repo), "--session", "rt-jit", "--timeout", "1", "--interval", "0.05"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(stalled.returncode, 0, stalled.stderr)
+        self.assertIn("Wait status: running", stalled.stdout)
+        self.assertIn("Warning:", stalled.stdout)
+        self.assertIn("Next action: Run inspect-redteam.sh now and abort or retry", stalled.stdout)
+
+        # Case 2: active progress past 16m (>= 960s) -> inspect or consult user.
+        _append_jsonl(
+            session_file,
+            [
+                {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "go"}]}},
+            ],
+        )
+        opts["@red_team_turn_started_at"] = str(int(time.time()) - 1000)
+        opts_path.write_text(json.dumps(opts), encoding="utf-8")
+        proc = subprocess.Popen(
+            ["bash", str(WAIT_SCRIPT), "--repo", str(repo), "--session", "rt-jit", "--timeout", "2", "--interval", "0.05"],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        time.sleep(1.0)
+        _append_jsonl(
+            session_file,
+            [
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "assistant",
+                        "stopReason": "toolUse",
+                        "content": [{"type": "toolCall", "name": "bash"}],
+                    },
+                }
+            ],
+        )
+        out_long, err_long = proc.communicate(timeout=10)
+        self.assertEqual(proc.returncode, 0, err_long)
+        self.assertIn("Wait status: running", out_long)
+        self.assertIn("Next action: Elapsed >= 16m (4 windows); run inspect-redteam.sh or consult the user", out_long)
+
+        # Case 3: fresh healthy progress (elapsed < 960s and session file grows) -> re-run wait-redteam.sh.
+        opts["@red_team_turn_started_at"] = str(int(time.time()))
+        opts_path.write_text(json.dumps(opts), encoding="utf-8")
+        proc2 = subprocess.Popen(
+            ["bash", str(WAIT_SCRIPT), "--repo", str(repo), "--session", "rt-jit", "--timeout", "2", "--interval", "0.05"],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        time.sleep(1.0)
+        _append_jsonl(
+            session_file,
+            [
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "toolResult",
+                        "toolName": "bash",
+                        "content": [{"type": "text", "text": "ok"}],
+                    },
+                }
+            ],
+        )
+        out_ok, err_ok = proc2.communicate(timeout=10)
+        self.assertEqual(proc2.returncode, 0, err_ok)
+        self.assertIn("Wait status: running", out_ok)
+        self.assertIn("Next action: Re-run wait-redteam.sh", out_ok)
 
 
 if __name__ == "__main__":

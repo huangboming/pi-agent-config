@@ -245,6 +245,9 @@ while true; do
         elapsed=$(( now_epoch - turn_started_at ))
         (( elapsed < 0 )) && elapsed=0
         printf 'Wait status: %s\n' "$wait_status"
+        if [[ "$wait_status" == "failed" ]]; then
+          printf 'Next action: Inspect errorMessage and pane tail below, close via finish-redteam.sh, and report fail-closed (do not route to cloud models without explicit authorization).\n'
+        fi
         printf 'Elapsed: %ss\n' "$elapsed"
         printf 'Target (%s): %s\n' "$TARGET_MODE" "$TARGET_ROOT"
         printf 'Branch: %s\n' "$TARGET_BRANCH"
@@ -319,6 +322,11 @@ while true; do
     printf 'Progress: %s\n' "$progress_line"
     if [[ -n "$stall_warning" ]]; then
       printf '%s\n' "$stall_warning"
+      printf 'Next action: Run inspect-redteam.sh now and abort or retry instead of waiting another window.\n'
+    elif (( elapsed >= 960 )); then
+      printf 'Next action: Elapsed >= 16m (4 windows); run inspect-redteam.sh or consult the user before waiting further.\n'
+    else
+      printf 'Next action: Re-run wait-redteam.sh (do not schedule timers, run sleep, or poll tmux).\n'
     fi
     exit 0
   fi
