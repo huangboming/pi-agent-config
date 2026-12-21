@@ -13,7 +13,8 @@
     "refine-task",
     "review",
     "run-task",
-    "vikunja"
+    "vikunja",
+    "write-docs"
   ],
   "mcp": [
     "vikunja"
