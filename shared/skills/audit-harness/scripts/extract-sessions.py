@@ -135,7 +135,7 @@ def parse_agy_session(conv_dir: Path, cutoff_epoch: float) -> dict[str, Any] | N
                         m = re.search(r"/GitHub/([^/\s\"']+)", val)
                         if m:
                             project_candidates[m.group(1)] += 1
-                        m2 = re.search(r"/shared/skills/([^/\s\"']+)/SKILL\.md", val)
+                        m2 = re.search(r"/shared/skills/([A-Za-z0-9][A-Za-z0-9_-]*)/SKILL\.md", val)
                         if m2:
                             skills_used[m2.group(1)] += 1
 
@@ -278,7 +278,7 @@ def parse_pi_session(path: Path, pi_root: Path, cutoff_epoch: float) -> dict[str
                                 if isinstance(args, dict):
                                     arg_s = json.dumps(args, ensure_ascii=False)
                                     for sm in re.findall(
-                                        r"/shared/skills/([^/\s\"']+)/SKILL\.md", arg_s
+                                        r"/shared/skills/([A-Za-z0-9][A-Za-z0-9_-]*)/SKILL\.md", arg_s
                                     ):
                                         skills_used[sm] += 1
                     if pending_turn is not None:

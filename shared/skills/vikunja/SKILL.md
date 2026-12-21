@@ -68,7 +68,7 @@ Moving into a full bucket fails with HTTP `412`. Always scan the board before mo
 Use the connected Vikunja MCP server through the current harness's tool interface. Never bypass MCP by reading credentials or calling REST directly; report missing server, tool, or authorization instead.
 
 ### ID Resolution & Two-Step Lean Fetch
-1. **Resolve IDs dynamically:** Never hardcode project, view, bucket, task, or label IDs across servers. Resolve `#N` / `任务 N` on `Work` against project-scoped `index` first (fall back to global `id` only if no `index` matches; confirm if ambiguous). Always report tasks as `#<index> (ID <id>)`.
+1. **Resolve IDs dynamically:** Never hardcode project, view, bucket, task, or label IDs across servers. Resolve `#N` / `任务 N` on `Work` against project-scoped `index` first (fall back to global `id` only if no `index` matches; confirm if ambiguous). Always report tasks as `#<index> (ID <id>)`—never substitute the raw global `id` as `#<id>` in follow-up replies.
 2. **Step 1 — Skeleton board scan (mandatory):** Always pass `fields` on list/read calls. On `project_view_buckets_tasks_list`, default to `filter: "done = false"` (omit `filter` only when explicitly searching archived `Delivered` cards) and **always prefix paths with `items.`** (omitting `items.` silently returns `{}`). Never pull `tasks.description` during a board scan. Reuse `refined`'s `labels.id` from the scan when already present instead of calling `labels_list`.
 3. **Step 2 — Single-card detail read:** Fetch full `description` only for the target `task` via `tasks_read` with `fields`, and fetch comments via `task_comments_list` (`order_by: "desc"`, `per_page: 5`, `fields`). **Never use `expand: ["comments"]`** (unbounded).
 4. **Pi `codemode` return discipline:** In addition to `fields`, `return` only the minimal structured summary needed for the current step—never return raw unprojected API objects.
@@ -88,4 +88,4 @@ Use the connected Vikunja MCP server through the current harness's tool interfac
 | Resolve / create `refined` label | `labels_list` / `labels_create` | `labels_list` with `fields: ["id", "title"]` (skip if `refined` ID already seen in scan); create only if absent |
 | Attach / detach label | `do_action` `task_labels_create` / `task_labels_delete` | Attach: `task` (int), `label_id` (int) *(fails if already attached)*; Detach: `task` (int), `label` (int) *(not `label_id`)* |
 
-Check tool results for errors even when the call completes. After a failed or uncertain mutation, reread the affected task and board before retrying; never blindly replay writes or claim a partial transition succeeded.
+Check tool results for errors even when the call completes. On a transient MCP connection or authentication error, retry the read-only call once before reporting an outage. After a failed or uncertain mutation, reread the affected task and board before retrying; never blindly replay writes or claim a partial transition succeeded.

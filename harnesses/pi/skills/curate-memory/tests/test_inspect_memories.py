@@ -6,12 +6,14 @@ import datetime as dt
 import importlib.util
 import io
 import json
+import os
 import sqlite3
 import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "inspect_memories.py"
 
@@ -304,17 +306,18 @@ class InspectMemoriesTest(unittest.TestCase):
         self.assertNotIn("# Active Memories", out)
 
     def test_linked_worktree_resolves_main_repo_identity(self):
-        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
-        subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "Test"], check=True)
-        subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.test"], check=True)
-        subprocess.run(["git", "-C", str(self.repo), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init"], check=True)
-        wt = Path(self.tmp.name) / "worktree"
-        subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-q", "-b", "wt", str(wt)], check=True)
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}):
+            subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+            subprocess.run(["git", "-C", str(self.repo), "config", "user.name", "Test"], check=True)
+            subprocess.run(["git", "-C", str(self.repo), "config", "user.email", "t@example.test"], check=True)
+            subprocess.run(["git", "-C", str(self.repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "init"], check=True)
+            wt = Path(self.tmp.name) / "worktree"
+            subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-q", "-b", "wt", str(wt)], check=True)
 
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            code = MOD.main(["--repo", str(wt), "--storage-dir", str(self.storage), "--summary-only"])
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                code = MOD.main(["--repo", str(wt), "--storage-dir", str(self.storage), "--summary-only"])
         self.assertEqual(code, 0)
         self.assertIn(f"Project identity: `{self.project_path}`", buf.getvalue())
 

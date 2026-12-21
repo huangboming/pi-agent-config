@@ -41,7 +41,7 @@ Inspect changed code alongside surrounding callers, contracts, tests, and docs. 
 
 ### 3. Persist Full Report to `.agents/reviews/`
 1. Ensure `<target-repo>/.agents/reviews/` exists.
-2. Choose a chronological, collision-safe filename: `<YYYYMMDD-HHMM>-<target-slug>.md` (for example, `20261214-1558-pr-339.md`, `20261214-1558-branch-feat-rpc.md`, or `20261214-1558-plan-auth.md`). Never overwrite an existing report—append `-r2`, `-r3`, etc. if the filename already exists.
+2. Choose a chronological, collision-safe filename: `<YYYYMMDD-HHMM>-<target-slug>.md` (for example, `20261214-1558-pr-339.md`, `20261214-1558-branch-feat-rpc.md`, or `20261214-1558-plan-auth.md`). Never overwrite an existing report—append `-r2`, `-r3`, etc. if the filename already exists. When issuing a follow-up report that supersedes an earlier review file for the same target, add a `- **Supersedes:** <prior-filename>` metadata line at the top so handoff readers know which report is authoritative.
 3. Write the complete report in the user's language using this exact structure:
 
 ```markdown
