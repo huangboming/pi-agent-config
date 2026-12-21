@@ -19,6 +19,11 @@
       "binary": "winc",
       "manager": "brew-cask",
       "package": "winc"
+    },
+    {
+      "binary": "curl-impersonate",
+      "manager": "brew",
+      "package": "curl-impersonate"
     }
   ],
   "files": [

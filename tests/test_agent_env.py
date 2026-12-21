@@ -81,6 +81,7 @@ class EnvironmentTests(unittest.TestCase):
             "delta",
             "difit",
             "winc",
+            "curl-impersonate",
             "gitleaks",
             "osv-scanner",
             "semgrep",

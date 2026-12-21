@@ -61,6 +61,7 @@ Declared in [`manifest.json`](manifest.json):
   - `delta` (Homebrew: `git-delta`) — syntax-highlighted diff renderer
   - `difit` (pnpm global: `difit`) — local GitHub-style diff viewer with live reload
   - `winc` (Homebrew cask: `winc`) — lightweight project overview, previews, and LSP-aware editing
+  - `curl-impersonate` (Homebrew: `curl-impersonate`) — browser-like TLS fetcher for `pi-web-access` direct page retrieval (`curl_chrome146`)
 - **Configuration files**
   - [`lazygit/config.yml`](lazygit/config.yml) -> `~/Library/Application Support/lazygit/config.yml`
   - [`git/delta.gitconfig`](git/delta.gitconfig) -> `~/.config/agent-environment/git-delta.gitconfig`, attached via a single managed `include.path` entry in `~/.gitconfig` so personal `user.*` and SSH `url.*.insteadOf` settings remain untouched

@@ -1,5 +1,8 @@
 {
   "ssrf": {
     "allowRanges": ["198.18.0.0/15"]
+  },
+  "fetchContent": {
+    "curl": "curl_chrome146"
   }
 }
