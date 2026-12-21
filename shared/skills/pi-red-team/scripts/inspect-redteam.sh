@@ -121,13 +121,20 @@ if [[ -n "$session_file" ]]; then
     elif ($last_msg.message.role == "assistant")
       and (($last_msg.message.stopReason // "") != "")
       and (($last_msg.message.stopReason // "") != "toolUse") then
+      ([ $last_assistant.message.content[]? | select(.type == "text") | .text ] | join("\n")) as $text |
+      (
+        (($last_assistant.message.stopReason // "") == "error")
+        or (($last_assistant.message.stopReason // "") == "aborted")
+        or (($text | gsub("^[[:space:]]+|[[:space:]]+$"; "")) == "")
+      ) as $failed |
       {
-        turnStatus: "completed",
+        turnStatus: (if $failed then "failed" else "completed" end),
         provider: $last_assistant.message.provider,
         model: $last_assistant.message.model,
         stopReason: $last_assistant.message.stopReason,
-        text: ([ $last_assistant.message.content[]? | select(.type == "text") | .text ] | join("\n"))
+        text: $text
       }
+      + (if $failed or (($last_assistant.message.errorMessage // "") != "") then {errorMessage: ($last_assistant.message.errorMessage // null)} else {} end)
     else
       {
         turnStatus: "running",

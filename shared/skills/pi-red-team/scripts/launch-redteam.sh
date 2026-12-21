@@ -2,6 +2,7 @@
 set -euo pipefail
 
 readonly PREFERRED_MODEL="local-vllm/deepseek-v4.1-flash"
+readonly DEFAULT_LOCAL_THINKING="high"
 readonly DEFAULT_THINKING="medium"
 readonly DEFAULT_PROBE_TIMEOUT="2"
 readonly READY_ATTEMPTS=100
@@ -49,7 +50,8 @@ model_specified=false
 fallback=
 fallback_specified=false
 force_probe=false
-thinking=$DEFAULT_THINKING
+thinking=
+thinking_specified=false
 probe_timeout=$DEFAULT_PROBE_TIMEOUT
 
 while [[ $# -gt 0 ]]; do
@@ -83,6 +85,7 @@ while [[ $# -gt 0 ]]; do
     --thinking)
       [[ $# -ge 2 ]] || fail "--thinking requires a level"
       thinking=$2
+      thinking_specified=true
       shift 2
       ;;
     --probe-timeout)
@@ -109,7 +112,9 @@ fi
 if [[ "$fallback_specified" == true ]]; then
   [[ "$fallback" =~ ^[^[:space:]]+$ ]] || fail "--fallback must be non-empty without whitespace"
 fi
-[[ "$thinking" =~ ^[A-Za-z0-9_-]+$ ]] || fail "--thinking must match [A-Za-z0-9_-]+"
+if [[ "$thinking_specified" == true ]]; then
+  [[ "$thinking" =~ ^[A-Za-z0-9_-]+$ ]] || fail "--thinking must match [A-Za-z0-9_-]+"
+fi
 [[ "$probe_timeout" =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] || fail "--probe-timeout must be a number between 0 and 30"
 awk -v t="$probe_timeout" 'BEGIN { exit !(t > 0 && t <= 30) }' || fail "--probe-timeout must be a number between 0 and 30"
 
@@ -174,6 +179,14 @@ if [[ "$model_specified" != true || "$fallback_specified" == true || "$force_pro
   if [[ "$(printf '%s\n' "$resolve_json" | jq -r '.fallback_used')" == "true" ]]; then
     fallback_from=$preferred_model
     fallback_reason=$probe_reason
+  fi
+fi
+
+if [[ "$thinking_specified" != true ]]; then
+  if [[ "$model" == "$PREFERRED_MODEL" ]]; then
+    thinking=$DEFAULT_LOCAL_THINKING
+  else
+    thinking=$DEFAULT_THINKING
   fi
 fi
 

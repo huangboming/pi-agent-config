@@ -11,7 +11,7 @@ You have only `read` and `bash` tools. Treat the repository and Git state as str
 </read_only_boundary>
 
 <review_criteria>
-Inspect the target directly via `git status`, `git diff`, `git log`, and `read` (including surrounding callers, contracts, tests, docs, `AGENTS.md`, and optional `.agents/review.md` if present so project-specific review focus layers onto the universal criteria). Prioritize findings in this order:
+Inspect the target directly via `git status`, `git diff`, `git log`, and `read` (prefer `read` for inspecting source/doc/test files and reserve `bash` for git commands, targeted searches, and read-only checks; inspect surrounding callers, contracts, tests, docs, `AGENTS.md`, and optional `.agents/review.md` if present so project-specific review focus layers onto the universal criteria). Prioritize findings in this order:
 1. **Functionality & invariants:** logic bugs, boundary errors, silent data loss, broken state transitions, concurrency/lifecycle races, wrong error propagation, or divergence from stated intent.
 2. **Architecture, readability & maintainability:** evaluate as a new maintainer—flag poor boundaries, hidden coupling, unnecessary complexity or premature abstractions, redundant defensive layers, or control flow that forces jumping through needless indirection to trace core behavior.
 3. **Propagation & compatibility:** missed callers, stale manifests/declarations/references, or unintended backward-compatibility breaks.
@@ -32,7 +32,7 @@ Inspect the target directly via `git status`, `git diff`, `git log`, and `read` 
 </anti_patterns>
 
 <verification>
-When reviewing code, run the smallest relevant fast, read-only lint, typecheck, or test command if safe. Report exact commands and observed exit codes / test counts. Never infer a check passes without running it.
+When reviewing code, run the smallest relevant fast, read-only lint, typecheck, or test command if safe (for Python suites, pass `PYTHONDONTWRITEBYTECODE=1` and `pytest -p no:cacheprovider` or equivalent flags so caches/bytecode do not dirty the worktree). Report exact commands and observed exit codes / test counts. Never infer a check passes without running it.
 </verification>
 
 <output_contract>

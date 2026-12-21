@@ -61,16 +61,27 @@ analyze_turn_slice() {
            else empty end
        ] | last) // "";
 
+    def assistant_text($m):
+      ([ $m.message.content[]? | select(.type == "text") | .text ] | join("\n"));
+
+    def is_failed_stop($m):
+      (($m.message.stopReason // "") == "error")
+      or (($m.message.stopReason // "") == "aborted")
+      or ((assistant_text($m) | gsub("^[[:space:]]+|[[:space:]]+$"; "")) == "");
+
     . as $entries
     | [ $entries[] | select(.type == "message" and (.message | type == "object")) ] as $msgs
     | ($msgs | last) as $last_msg
+    | (
+        ($msgs | length) > 0
+        and ($last_msg.message.role == "assistant")
+        and (($last_msg.message.stopReason // "") != "")
+        and (($last_msg.message.stopReason // "") != "toolUse")
+      ) as $settled
     | {
-        completed: (
-          ($msgs | length) > 0
-          and ($last_msg.message.role == "assistant")
-          and (($last_msg.message.stopReason // "") != "")
-          and (($last_msg.message.stopReason // "") != "toolUse")
-        ),
+        settled: $settled,
+        failed: ($settled and is_failed_stop($last_msg)),
+        completed: ($settled and (is_failed_stop($last_msg) | not)),
         new_entries: ($entries | length),
         assistant_count: ([ $msgs[] | select(.message.role == "assistant") ] | length),
         tool_result_count: ([ $msgs[] | select(.message.role == "toolResult") ] | length),
@@ -226,19 +237,25 @@ while true; do
   if [[ -n "$session_file" && -f "$session_file" ]]; then
     line_count=$(wc -l < "$session_file" | tr -d '[:space:]')
     state_json=$(analyze_turn_slice "$session_file" "$turn_cursor")
-    if [[ "$state_json" == *'"completed":true'* ]]; then
+    if [[ "$state_json" == *'"settled":true'* ]]; then
       sleep "$confirm_sleep"
       check_live_pane
       turn_cursor_confirm=$(tmux show-options -v -t "$session" @delegate_turn_cursor 2>/dev/null || printf '0')
       [[ "$turn_cursor_confirm" =~ ^[0-9]+$ ]] || turn_cursor_confirm=0
       line_count_confirm=$(wc -l < "$session_file" | tr -d '[:space:]')
       state_json_confirm=$(analyze_turn_slice "$session_file" "$turn_cursor_confirm")
-      if [[ "$turn_cursor_confirm" == "$turn_cursor" && "$line_count_confirm" == "$line_count" && "$state_json_confirm" == *'"completed":true'* ]]; then
+      if [[ "$turn_cursor_confirm" == "$turn_cursor" && "$line_count_confirm" == "$line_count" && "$state_json_confirm" == *'"settled":true'* ]]; then
+        wait_status="completed"
+        exit_code=0
+        if [[ "$state_json_confirm" == *'"failed":true'* ]]; then
+          wait_status="failed"
+          exit_code=1
+        fi
         check_repo_invariants
         now_epoch=$(date +%s)
         elapsed=$(( now_epoch - turn_started_at ))
         (( elapsed < 0 )) && elapsed=0
-        printf 'Wait status: completed\n'
+        printf 'Wait status: %s\n' "$wait_status"
         printf 'Elapsed: %ss\n' "$elapsed"
         printf 'Repository: %s\n' "$repo"
         printf 'Branch: %s\n' "$branch"
@@ -250,19 +267,20 @@ while true; do
         git -C "$repo" status --short
         printf '%s\n' '--- Persisted Pi final response ---'
         printf 'Session file: %s\n' "$session_file"
-        tail -n +"$((turn_cursor + 1))" "$session_file" | jq -rs '
+        tail -n +"$((turn_cursor + 1))" "$session_file" | jq -rs --arg status "$wait_status" '
           [ .[] | select(.type == "message" and (.message | type == "object")) ] | last |
           {
-            turnStatus: "completed",
+            turnStatus: $status,
             provider: .message.provider,
             model: .message.model,
             stopReason: .message.stopReason,
             text: ([ .message.content[]? | select(.type == "text") | .text ] | join("\n"))
           }
+          + (if $status == "failed" or ((.message.errorMessage // "") != "") then {errorMessage: (.message.errorMessage // null)} else {} end)
         '
         printf '%s\n' '--- Recent Pi transcript (tail) ---'
         tmux capture-pane -p -t "$pane" -S "-$lines"
-        exit 0
+        exit "$exit_code"
       fi
     fi
   fi

@@ -132,17 +132,25 @@ FAKE_PS = "#!/usr/bin/env python3\nprint('pi')\n"
 FAKE_PI = "#!/usr/bin/env python3\nimport sys; sys.exit(0)\n"
 
 
+def _git_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    return env
+
+
 def _init_git_repo(path: Path, *, ignore_agents: bool = True) -> Path:
     path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
-    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=path, check=True)
-    subprocess.run(["git", "config", "user.name", "Test"], cwd=path, check=True)
+    git_env = _git_env()
+    subprocess.run(["git", "init", "-q"], cwd=path, env=git_env, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=path, env=git_env, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=path, env=git_env, check=True)
     if ignore_agents:
         (path / ".gitignore").write_text(".agents/\n", encoding="utf-8")
-        subprocess.run(["git", "add", ".gitignore"], cwd=path, check=True)
+        subprocess.run(["git", "add", ".gitignore"], cwd=path, env=git_env, check=True)
     (path / "app.py").write_text("def verify(token):\n    return token == 'dev'\n", encoding="utf-8")
-    subprocess.run(["git", "add", "app.py"], cwd=path, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=path, check=True)
+    subprocess.run(["git", "add", "app.py"], cwd=path, env=git_env, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=path, env=git_env, check=True)
     return path
 
 
@@ -188,6 +196,8 @@ class PiRedTeamSkillTests(unittest.TestCase):
         env["PYTHONPATH"] = f"{site_dir}{os.pathsep}{existing_pp}" if existing_pp else str(site_dir)
         env["TEST_HTTP_MOCK_CONFIG"] = str(cfg_path)
         env["HOME"] = str(self.home)
+        env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
         env["PI_CODING_AGENT_DIR"] = str(self.agent_dir)
         env["PI_CODING_AGENT_SESSION_DIR"] = str(self.sessions_dir)
         env["FAKE_TMUX_STATE"] = str(self.tmux_state)
@@ -220,7 +230,12 @@ class PiRedTeamSkillTests(unittest.TestCase):
         threat_model.write_text("# Threat Model: main-repo\n", encoding="utf-8")
 
         worktree = self.base / "linked-wt"
-        subprocess.run(["git", "worktree", "add", "-q", "-b", "sec-audit", str(worktree)], cwd=main_repo, check=True)
+        subprocess.run(
+            ["git", "worktree", "add", "-q", "-b", "sec-audit", str(worktree)],
+            cwd=main_repo,
+            env=_git_env(),
+            check=True,
+        )
 
         env = self._make_env(
             {"local-vllm": {"baseUrl": "http://127.0.0.1:8000/v1"}},
@@ -235,7 +250,7 @@ class PiRedTeamSkillTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("Model: local-vllm/deepseek-v4.1-flash (medium)", proc.stdout)
+        self.assertIn("Model: local-vllm/deepseek-v4.1-flash (high)", proc.stdout)
         self.assertIn(f"Threat model: {threat_model}", proc.stdout)
 
         launch = json.loads((self.tmux_state / "launch.json").read_text(encoding="utf-8"))
@@ -502,6 +517,216 @@ class PiRedTeamSkillTests(unittest.TestCase):
         self.assertEqual(finish.returncode, 0, finish.stderr)
         self.assertIn("exited cleanly", finish.stdout)
         self.assertFalse((self.tmux_state / "session").exists())
+
+    def test_wait_and_inspect_report_failed_on_error_aborted_or_empty_stop(self):
+        repo = _init_git_repo(self.base / "repo-err")
+        env = self._make_env(
+            {"local-vllm": {"baseUrl": "http://127.0.0.1:8000/v1"}},
+            {"mode": "ok", "models": ["deepseek-v4.1-flash"]},
+        )
+        launch = subprocess.run(
+            ["bash", str(LAUNCH_SCRIPT), "--repo", str(repo), "--session", "rt-err"],
+            input="# Red-team target\n- Mode: diff-scoped\n",
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(launch.returncode, 0, launch.stderr)
+        opts = json.loads((self.tmux_state / "options.json").read_text(encoding="utf-8"))
+        pi_session_id = opts["@red_team_pi_session_id"]
+        session_file = self.sessions_dir / f"20261221_{pi_session_id}.jsonl"
+
+        _append_jsonl(
+            session_file,
+            [
+                {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "round 1"}]}},
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "assistant",
+                        "provider": "local-vllm",
+                        "model": "deepseek-v4.1-flash",
+                        "stopReason": "error",
+                        "errorMessage": "rate limit exceeded",
+                        "content": [],
+                    },
+                },
+            ],
+        )
+
+        wait_err = subprocess.run(
+            [
+                "bash",
+                str(WAIT_SCRIPT),
+                "--repo",
+                str(repo),
+                "--session",
+                "rt-err",
+                "--timeout",
+                "5",
+                "--interval",
+                "0.05",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(wait_err.returncode, 1)
+        self.assertIn("Wait status: failed", wait_err.stdout)
+        self.assertIn('"turnStatus": "failed"', wait_err.stdout)
+        self.assertIn('"errorMessage": "rate limit exceeded"', wait_err.stdout)
+
+        inspect_err = subprocess.run(
+            ["bash", str(INSPECT_SCRIPT), "--repo", str(repo), "--session", "rt-err"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(inspect_err.returncode, 0, inspect_err.stderr)
+        self.assertIn('"turnStatus": "failed"', inspect_err.stdout)
+        self.assertIn('"errorMessage": "rate limit exceeded"', inspect_err.stdout)
+
+        # Even stopReason="stop" with empty text must report failed.
+        session_file.unlink()
+        _append_jsonl(
+            session_file,
+            [
+                {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "round 1"}]}},
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "assistant",
+                        "provider": "openai-codex",
+                        "model": "gpt-6.3-astra",
+                        "stopReason": "stop",
+                        "content": [{"type": "text", "text": "   \n"}],
+                    },
+                },
+            ],
+        )
+        wait_empty = subprocess.run(
+            [
+                "bash",
+                str(WAIT_SCRIPT),
+                "--repo",
+                str(repo),
+                "--session",
+                "rt-err",
+                "--timeout",
+                "5",
+                "--interval",
+                "0.05",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(wait_empty.returncode, 1)
+        self.assertIn("Wait status: failed", wait_empty.stdout)
+        self.assertIn('"turnStatus": "failed"', wait_empty.stdout)
+
+    def test_sibling_wait_and_inspect_scripts_fail_on_error_stop(self):
+        repo = _init_git_repo(self.base / "repo-siblings")
+        head_sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo, env=_git_env(), text=True
+        ).strip()
+        env = self._make_env(
+            {"local-vllm": {"baseUrl": "http://127.0.0.1:8000/v1"}},
+            {"mode": "ok", "models": ["deepseek-v4.1-flash"]},
+        )
+
+        cases = (
+            (
+                "review",
+                ROOT / "shared/skills/pi-adversarial-review/scripts/launch-review.sh",
+                ROOT / "shared/skills/pi-adversarial-review/scripts/wait-review.sh",
+                ROOT / "shared/skills/pi-adversarial-review/scripts/inspect-review.sh",
+                ["--repo", str(repo), "--session", "sib-review"],
+                ["--repo", str(repo), "--session", "sib-review"],
+                "@review_pi_session_id",
+                "# Review target\n- Repository: test\n",
+            ),
+            (
+                "test",
+                ROOT / "shared/skills/pi-real-test/scripts/launch-test.sh",
+                ROOT / "shared/skills/pi-real-test/scripts/wait-test.sh",
+                ROOT / "shared/skills/pi-real-test/scripts/inspect-test.sh",
+                ["--repo", str(repo), "--session", "sib-test"],
+                ["--repo", str(repo), "--session", "sib-test"],
+                "@real_test_pi_session_id",
+                "# Test target\n- Repository: test\n",
+            ),
+            (
+                "stage",
+                ROOT / "shared/skills/pi-stage-execute/scripts/launch-stage.sh",
+                ROOT / "shared/skills/pi-stage-execute/scripts/wait-stage.sh",
+                ROOT / "shared/skills/pi-stage-execute/scripts/inspect-stage.sh",
+                ["new", "--repo", str(repo), "--session", "sib-stage", "--baseline", head_sha],
+                ["--repo", str(repo), "--session", "sib-stage", "--baseline", head_sha],
+                "@delegate_pi_session_id",
+                "# Context\n- Repository: test\n",
+            ),
+        )
+
+        for label, launch_s, wait_s, inspect_s, launch_args, check_args, sid_opt, prompt in cases:
+            with self.subTest(skill=label):
+                for marker in ("session", "options.json", "launch.json"):
+                    (self.tmux_state / marker).unlink(missing_ok=True)
+                launched = subprocess.run(
+                    ["bash", str(launch_s), *launch_args],
+                    input=prompt,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(launched.returncode, 0, launched.stderr)
+                opts = json.loads((self.tmux_state / "options.json").read_text(encoding="utf-8"))
+                pi_sid = opts[sid_opt]
+                session_file = self.sessions_dir / f"20261221_{pi_sid}.jsonl"
+                _append_jsonl(
+                    session_file,
+                    [
+                        {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "run"}]}},
+                        {
+                            "type": "message",
+                            "message": {
+                                "role": "assistant",
+                                "provider": "openai-codex",
+                                "model": "gpt-6.3-astra",
+                                "stopReason": "aborted",
+                                "errorMessage": "quota exhausted",
+                                "content": [],
+                            },
+                        },
+                    ],
+                )
+                waited = subprocess.run(
+                    ["bash", str(wait_s), *check_args, "--timeout", "5", "--interval", "0.05"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(waited.returncode, 1)
+                self.assertIn("Wait status: failed", waited.stdout)
+                self.assertIn('"turnStatus": "failed"', waited.stdout)
+                self.assertIn('"errorMessage": "quota exhausted"', waited.stdout)
+
+                inspected = subprocess.run(
+                    ["bash", str(inspect_s), *check_args],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(inspected.returncode, 0, inspected.stderr)
+                self.assertIn('"turnStatus": "failed"', inspected.stdout)
+                self.assertIn('"errorMessage": "quota exhausted"', inspected.stdout)
 
 
 if __name__ == "__main__":

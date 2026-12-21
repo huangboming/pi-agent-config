@@ -329,12 +329,15 @@ class LaunchTestFallbackTests(unittest.TestCase):
         self.base = Path(self.tmp.name).resolve()
         self.repo = self.base / "repo"
         self.repo.mkdir()
-        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
-        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=self.repo, check=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=self.repo, check=True)
+        git_env = dict(os.environ)
+        git_env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        git_env["GIT_CONFIG_NOSYSTEM"] = "1"
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, env=git_env, check=True)
+        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=self.repo, env=git_env, check=True)
+        subprocess.run(["git", "config", "user.name", "Test"], cwd=self.repo, env=git_env, check=True)
         (self.repo / "README.md").write_text("hello\n", encoding="utf-8")
-        subprocess.run(["git", "add", "README.md"], cwd=self.repo, check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=self.repo, check=True)
+        subprocess.run(["git", "add", "README.md"], cwd=self.repo, env=git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=self.repo, env=git_env, check=True)
 
         self.home = self.base / "home"
         self.home.mkdir()
@@ -354,6 +357,8 @@ class LaunchTestFallbackTests(unittest.TestCase):
             mock_cfg,
             {
                 "HOME": str(self.home),
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+                "GIT_CONFIG_NOSYSTEM": "1",
                 "PI_CODING_AGENT_DIR": str(agent_dir),
                 "FAKE_TMUX_STATE": str(self.tmux_state),
                 "PATH": f"{self.bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -384,10 +389,11 @@ class LaunchTestFallbackTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertNotIn("Model fallback:", proc.stdout)
-        self.assertIn("Model: local-vllm/deepseek-v4.1-flash (medium)", proc.stdout)
+        self.assertIn("Model: local-vllm/deepseek-v4.1-flash (high)", proc.stdout)
 
         opts = json.loads((self.tmux_state / "options.json").read_text())
         self.assertEqual(opts["@real_test_model"], "local-vllm/deepseek-v4.1-flash")
+        self.assertEqual(opts["@real_test_thinking"], "high")
         self.assertNotIn("@real_test_fallback_reason", opts)
 
         launch = json.loads((self.tmux_state / "launch.json").read_text())
