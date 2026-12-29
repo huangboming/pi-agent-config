@@ -20,7 +20,7 @@ Manage tasks on the user's Vikunja `Work` Kanban board (`Kanban` view unless ano
 | **Blocked** | Top-level `## Blocked` section in `description` stating concrete blocker & unblock condition | **2** | Paused on dependency, conflict, or circuit breaker |
 | **Delivered** | Completed `## DoD` checked (`- [x]`); moving here sets `done = true` on server | None | Delivered and verified |
 
-Moving into a full bucket fails with HTTP `412`. Always scan the board before moving cards.
+Moving into a full bucket fails with HTTP `412`. Always scan the board before moving cards and respect each bucket's live `items.limit` returned by the scan (defaults above: `Doing` 1, `Wait for Review` 2, `Blocked` 2).
 
 ## Read-Only Context Load vs. Execution Boundary (`拉取 / 查看 / 同步上下文`)
 - **Pulling/loading a card is strictly read-only by default.** On requests like `"从 vikunja 拉取 #N"`, `"拉取 #N"`, `"看看 #N"`, or `"加载 #N 上下文"` without explicit start/move instructions, **never mutate Vikunja, edit repository files, or start coding**—even if the card is already in `Doing`:
@@ -38,24 +38,24 @@ Moving into a full bucket fails with HTTP `412`. Always scan the board before mo
 3. If in `Inbox`, attach `refined` (`task_labels_create`) and keep in `Inbox` unless the user explicitly asked to commit it. (If already in `Commit to do`, keep in place without `refined`.)
 4. On explicit scheduling request only: verify `Commit to do` `< 3`, move via `task_bucket_update`, and detach `refined` via `task_labels_delete`.
 
-### 2. 开工与返工 (`-> Doing`, WIP=1)
+### 2. 开工与返工 (`-> Doing`, default WIP=1)
 *(Enter only on explicit start/move/resume/rework intent—never on read-only pulls. Use [run-task](../run-task/SKILL.md) only when explicitly asked to execute end-to-end.)*
 1. Scan `Work` buckets and locate the target task. If it lacks `DoR`/`DoD`, run [refine-task](../refine-task/SKILL.md) (or Workflow 1) first.
-2. Check `Doing` (`limit = 1`):
-   - **If `1/1`:**
-     - Execute a single-sequence swap **only** if the user already specified both the disposition/blocker for the active card and the next card (verify destination `< limit`, update `## Blocked` + append `**Handoff**` if substantive progress exists, move active card out, then move new card in).
-     - Otherwise stop, show the current `Doing` card, and ask whether to move it to `Wait for Review`, `Blocked` (with reason), `Delivered`, or `Commit to do`.
-   - **Once `0/1`:** Detach `refined` if attached; remove `## Blocked` if resuming from `Blocked`; move into `Doing` (`task_bucket_update`); read target `description` + latest 5 comments (`task_comments_list`) and verify against local Git state. Adopt the contract (if the user only asked to move the card without coding, summarize and wait).
-3. **Explicit resume of active `Doing`:** Read target `description` + latest 5 comments, verify local Git state, and resume without moving the card.
+2. Check `Doing` against its live `items.limit` (default `1`):
+   - **If full (`count >= limit`):**
+     - Execute a single-sequence swap **only** if the user already specified both the disposition/blocker for an active card and the next card (verify destination `count < limit`, update `## Blocked` + append `**Handoff**` if substantive progress exists, move the active card out, then move the new card in).
+     - Otherwise stop, show the current `Doing` card(s), and ask whether to move one to `Wait for Review`, `Blocked` (with reason), `Delivered`, or `Commit to do`.
+   - **Once a slot is open (`count < limit`):** Detach `refined` if attached; remove `## Blocked` if resuming from `Blocked`; move into `Doing` (`task_bucket_update`); read target `description` + latest 5 comments (`task_comments_list`) and verify against local Git state. Adopt the contract (if the user only asked to move the card without coding, summarize and wait).
+3. **Explicit resume or in-place review fix:** On explicit resume of an active `Doing` card, read target `description` + latest 5 comments, verify local Git state, and resume without moving the card. For targeted review-fix iterations on a card already in `Wait for Review`, apply fixes and update comments in place without bouncing `Wait for Review -> Doing -> Wait for Review` unless the user asks to move it or triggers a full multi-stage rework.
 
-### 3. 提交待审 (`-> Wait for Review`, WIP=2)
+### 3. 提交待审 (`-> Wait for Review`, default WIP=2)
 1. Verify all `## DoD` deliverables, validation checks, and clean task-branch state. Keep `## DoD` unchecked (`- [ ]`).
 2. Strip any leftover `## Blocked` section (`tasks_update`, preserving `DoR`/`设计方案`/`DoD`).
 3. Append `**Ready for Review**` per [comments.md](./references/comments.md) (no preview prompt).
-4. Move to `Wait for Review` if `< 2`; if `2/2`, leave in `Doing` and note capacity in chat.
+4. Move to `Wait for Review` if `count < limit`; if full, leave in `Doing` and note capacity in chat.
 
-### 4. 阻塞挂起 (`-> Blocked`, WIP=2)
-1. Require a concrete blocker reason (ask if unstated) and verify `Blocked` `< 2` (if `2/2`, list current blocked cards and ask how to free a slot).
+### 4. 阻塞挂起 (`-> Blocked`, default WIP=2)
+1. Require a concrete blocker reason (ask if unstated) and verify `Blocked` `count < limit` (if full, list current blocked cards and ask how to free a slot).
 2. Prepend/update `## Blocked` at the top of `description` (`tasks_update`, preserving other sections) and move to `Blocked`.
 3. If substantive code or investigation progress exists, append `**Handoff**` per [comments.md](./references/comments.md).
 
@@ -76,9 +76,14 @@ Use the connected Vikunja MCP server through the current harness's tool interfac
    - On `project_view_buckets_tasks_list`, default to `filter: "done = false"` (omit only when explicitly searching archived `Delivered` cards) and **always prefix paths with `items.`** (omitting `items.` silently returns `{}`).
    - Reuse `refined`'s `labels.id` from the scan when already present instead of calling `labels_list`.
 3. **Step 2 — Single-card detail read:** Fetch full `description` only for the target `task` via `tasks_read` with `fields`, and fetch comments via `task_comments_list` (`order_by: "desc"`, `per_page: 5`, `fields`). **Never use `expand: ["comments"]`** (unbounded).
-4. **Direct `do_action` + `find_action` fallback:** Call the 4 verified `do_action` operations below directly with the documented argument keys; call `find_action` only if the server rejects arguments or for unlisted actions.
+4. **Exact call envelopes (`do_action`, `find_action`, single-task tools):**
+   - `do_action` requires `{ action: "<op>", arguments: { ... } }` (`additionalProperties: false`—put every operation key including `fields` inside `arguments`, never at top level or under `args`/`params`).
+   - `find_action` takes `{ action: "<op>" }` or `{ resource: "<prefix>" }` (never `query`/`name`); call it only if the server rejects arguments or for unlisted actions.
+   - Single-task tools (`tasks_read`, `tasks_update`, `task_comments_list`, `task_comments_create`) take `task` (int), never `id` or `task_id`.
 
 ### Verified Operation Reference
+
+*(For `do_action` rows below, pass the listed keys inside `arguments: { ... }` alongside `action: "<op>"`.)*
 
 | Purpose | Call | Exact Arguments & Recommended `fields` |
 | :--- | :--- | :--- |

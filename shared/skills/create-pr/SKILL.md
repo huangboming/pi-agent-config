@@ -29,7 +29,7 @@ Prepare and submit a clean, reviewable GitHub pull request—or sync an existing
 5. Inspect repository `AGENTS.md`, optional `.github/pull_request_template.md`, optional `.agents/create-pr.md`, and changed paths to determine:
    - Whether this branch uses a special PR contract (e.g., `release/<version>` defined in `.agents/create-pr.md`);
    - Whether `CHANGELOG.md` exists and needs an entry for user-facing/notable changes (skip and state why for repos without a changelog, internal-only chores, or experimental draft spikes where the user opts out);
-   - Whether repository-specific docs (e.g., `DESIGN.md`, API/README docs) need updates;
+   - Whether repository-specific docs (e.g., `DESIGN.md`, API/README docs) need updates, whether newly introduced runtime/state files are covered by `.gitignore`, and whether major architectural or contract changes merit a concise `## Design Decisions` section in the PR body;
    - Required validation commands for the full branch diff.
 
 ### 2. Finalize CHANGELOG, Docs & Validation
@@ -37,8 +37,8 @@ Prepare and submit a clean, reviewable GitHub pull request—or sync an existing
 2. Run any remaining required validation checks for the branch diff plus `git diff --check <base>...HEAD`. Stop and report if a required check fails.
 
 ### 3. Preview & Confirm Before Push
-- **Always pause at preview by default:** General sign-offs (e.g., "我 review 过没问题，可以继续推进", "可以准备 PR") authorize preparing up to this preview only—wait for explicit confirmation before pushing or creating the PR.
-- **Skip preview only on explicit push/submit authorization:** e.g., "直接提交 PR", "直接 push 提 PR", or "提交完 PR 等 CI 过了合入".
+- **Always pause at preview by default:** General sign-offs (e.g., "我 review 过没问题，可以继续推进", "可以准备 PR", "可以直接 create pr") authorize preparing up to this preview only—wait for explicit confirmation before pushing or creating the PR.
+- **Skip preview only on explicit push/submit authorization:** e.g., "直接 push 提 PR", "直接提交 PR（不用预览）", or "提交完 PR 等 CI 过了合入".
 
 Include in the concise chat preview:
 - **Branch & mode:** `<head>` -> `<base>` (`ready` vs `--draft`; default to `--draft` for exploratory/experimental changes)
@@ -49,7 +49,7 @@ Include in the concise chat preview:
 ### 4. Push & Create / Update PR
 Once confirmed:
 1. Push the branch safely (never force-push unless explicitly approved in a sync/rebase flow), write the approved body to a temporary file, and create or update the PR via `gh pr create --base <base> --head <branch> --title "<title>" --body-file <file>` (adding `--draft` when requested) or `gh pr edit`. Delete the temporary file on success; keep and report it on failure.
-2. Report the PR URL, head SHA, and current state concisely, then **stop** unless the user explicitly requested post-PR CI merge handoff below.
+2. Immediately verify live PR mergeability via `gh pr view <pr> --json url,state,headRefOid,mergeable,mergeStateStatus` (surfacing `CONFLICTING` / `DIRTY` right away if `<base>` moved after Step 1). Report the PR URL, head SHA, and mergeability state concisely, then **stop** unless the user explicitly requested post-PR CI merge handoff below.
 
 ## Optional Flows (Explicit Request Only)
 

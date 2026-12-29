@@ -19,6 +19,7 @@ Run a rigorous, adversarial, read-only review directly in the current session (n
 
 ### 1. Resolve Target & Load Project Context
 1. Identify the review target:
+   - **Vikunja card (`#N`):** Pull the card read-only via [vikunja](../vikunja/SKILL.md) (no board mutation) to load its `DoR`/`设计方案`/`DoD` contract and locate the linked branch, worktree, or PR.
    - **GitHub PR (`PR #N` / URL):** Inspect metadata, commits, and diff via `gh pr view` and `gh pr diff` (plus local files/context as needed without switching branches or mutating the worktree).
    - **Local / branch diff:** Inspect via `git status`, `git diff`, and `git log` (e.g., uncommitted changes, staged diff, `<base>...HEAD`, or commit range).
    - **Plan / design doc:** Read the plan file or provided spec together with the referenced codebase modules.
@@ -27,9 +28,9 @@ Run a rigorous, adversarial, read-only review directly in the current session (n
 ### 2. Inspect Deeply Against Review Criteria
 Inspect changed code alongside surrounding callers, contracts, tests, and docs. Prioritize findings in this order:
 1. **Functionality & invariants:** logic bugs, boundary errors, silent data loss, broken state transitions, concurrency/lifecycle races, wrong error propagation, or divergence from stated intent.
-2. **Architecture, readability & maintainability:** evaluate as a new maintainer—flag poor boundaries, hidden coupling, unnecessary complexity or premature abstractions, redundant defensive layers, per-class boilerplate, or control flow that obscures core behavior.
+2. **Architecture, readability & maintainability:** evaluate as a first-time reader/maintainer—flag poor module boundaries, hidden coupling, unnecessary complexity or premature abstractions, unused wrappers/utils, redundant defensive layers, per-class boilerplate, or control flow that obscures core behavior.
 3. **Propagation & compatibility:** missed callers, sibling exposure surfaces, stale manifests/declarations/references, or unintended compatibility breaks.
-4. **Test value & verification integrity:** low-value or implementation-coupled tests, duplicate tests not covering distinct failure modes, mock-only scaffolding tests, missing coverage for critical failure modes, or failing checks.
+4. **Test value & verification integrity:** low-value, tautological, or implementation-coupled tests (such as tests calling private methods instead of observable contracts), duplicate tests not covering distinct failure modes, mock-only scaffolding tests, missing coverage for critical failure modes, or failing checks.
 5. **User-facing docs & UX clarity:** missing prerequisites, broken/mismatched examples, unrecoverable error messages, unsolicited migration noise, or raw internal mechanics leaked to users.
 6. **Security & operational safety:** injection, path traversal, symlink following, unsafe permissions, leaked secrets in logs/state/errors, or destructive failure defaults.
 7. **Plan flaws (when reviewing a plan):** unverified codebase assumptions, conflated existing vs. proposed symbols, inverted rollout/migration order, or ambiguous ownership boundaries.

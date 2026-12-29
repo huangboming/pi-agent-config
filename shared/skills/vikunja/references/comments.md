@@ -25,7 +25,7 @@ Read this reference when posting or verifying structured lifecycle comments on a
 ```markdown
 **Ready for Review**
 - **代码定位**：`<repo>` · branch `<branch>` · HEAD `<short-sha>`（worktree: `<path>`；审阅：`git diff <base>...<branch>` 或 PR 链接）
-- **验证与自检**：`<已执行的验证命令与结果摘要>`；对抗审查：`<无阻塞问题 / 已修复 N 项 / 关键取舍>`
+- **验证与自检**：`<已执行的验证命令与结果摘要>`；对抗审查：`<模型 (thinking)，无阻塞问题 / 已修复 N 项 / 关键取舍>`
 - **审阅关注点**：<可选：核心改动路径、关键取舍或需人工确认的细节；无则省略>
 ```
 

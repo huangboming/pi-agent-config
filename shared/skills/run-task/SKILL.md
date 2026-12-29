@@ -12,11 +12,11 @@ Execute an already-refined Vikunja task end-to-end without intermediate human pr
 
 - **Refined contract & WIP prerequisites:** Follow [vikunja](../vikunja/SKILL.md) (lean MCP protocol & Workflows 2–4) and [comments.md](../vikunja/references/comments.md) (skip `card-contract.md`).
   - Only execute tasks with agreed `## DoR` and `## DoD`; otherwise stop and run [refine-task](../refine-task/SKILL.md) first.
-  - Never move a new card into `Doing` while another task occupies `Doing (1/1)`; stop and ask the user how to disposition the active card.
+  - Never move a new card into `Doing` when `Doing` is already at its live Vikunja `items.limit` (default `1`); stop and ask the user how to disposition an active card.
 - **Isolated local task worktree (never disturb `<main-repo>`):**
   - Resolve `<main-repo>` as the parent of `git rev-parse --path-format=absolute --git-common-dir`. Never commit onto `main`/`master`, and never switch branches, stash, reset, clean, or modify files in `<main-repo>` (which does not need a clean working tree).
   - Ensure `.agents/worktrees` is ignored (`git -C <main-repo> check-ignore -q .agents/worktrees`); if not, append `.agents/worktrees/` to `<git-common-dir>/info/exclude` instead of editing tracked `.gitignore`.
-  - **Fresh work:** Name the branch semantically as `<type>/<slug>` without Vikunja task IDs (e.g., `feat/p2p-identity-handshake`, not `feat/68-...`), and create `<main-repo>/.agents/worktrees/<slug>` (flat filesystem-safe slug from the task branch, e.g., `feat-p2p-identity-handshake`) via `git -C <main-repo> worktree add -b <branch> <worktree-path> <default-branch>`.
+  - **Fresh work:** Resolve `<base-branch>` explicitly from the card's target base branch or the repository's default branch (`origin/HEAD` / `main` / `master`)—never branch from `<main-repo>`'s current detached `HEAD`. Name the branch semantically as `<type>/<slug>` without Vikunja task IDs (e.g., `feat/p2p-identity-handshake`, not `feat/68-...`), and create `<main-repo>/.agents/worktrees/<slug>` (flat filesystem-safe slug from the task branch, e.g., `feat-p2p-identity-handshake`) via `git -C <main-repo> worktree add -b <branch> <worktree-path> <base-branch>`.
   - **Resuming (`Doing` / `Blocked` / `Wait for Review` rework):**
     - Locate branch and worktree from the latest Vikunja comment and `git worktree list --porcelain`.
     - Reuse the existing linked worktree after verifying `git status` and `HEAD`, or attach `<main-repo>/.agents/worktrees/<slug>` via `git -C <main-repo> worktree add <worktree-path> <branch>`.
@@ -55,7 +55,7 @@ Decompose work along the natural commit stages in `## 设计方案` and `## DoD`
 ### 3. Automated Quality Gate & Self-Healing (Max 2 Rounds)
 1. **Pre-review hygiene & fast checks:**
    - Run fast targeted checks covering affected modules first.
-   - Review `<base>...HEAD` to trim unnecessary complexity and duplicate or implementation-coupled tests (keep tests focused on observable contracts and failure modes).
+   - Review `<base>...HEAD` to verify changes are wired into the real runtime entry point, trim unnecessary complexity and unused wrappers/utils, and remove tautological assertions, private-method tests, or duplicate/implementation-coupled tests (keep tests focused on observable contracts and failure modes).
    - Defer slow heavyweight gates (cross-platform binary/archive rebuilds, full release checks, container compatibility suites) until review converges.
 2. **Independent Adversarial Review** (mandatory for code, script, config, and behavioral workflow changes; skip only for trivial typo fixes or narrow one-line review tweaks):
    - **Round 1 (initial review):** Launch [pi-adversarial-review](../pi-adversarial-review/SKILL.md) (`launch-review.sh` -> `wait-review.sh` -> `finish-review.sh`) with `--repo <worktree-path>` against `branch diff against <base>`, passing concise `DoR`, `设计方案`, `DoD`, and specific risk areas without author rationalizations or brief-approval pause.
@@ -76,6 +76,6 @@ Decompose work along the natural commit stages in `## 设计方案` and `## DoD`
 1. Verify `git -C <worktree-path> status --short` is empty and `git -C <worktree-path> diff --check <base>...HEAD` exits `0`.
 2. Execute [vikunja](../vikunja/SKILL.md) Workflow 3 (`提交待审`):
    - Keep `## DoD` unchecked (`- [ ]`) and strip any leftover `## Blocked`.
-   - Append `**Ready for Review**` per [comments.md](../vikunja/references/comments.md) (include `git diff <base>...<branch>`, `git log --oneline <base>..<branch>`, validation & adversarial-review summary, and review focus points).
-   - Move to `Wait for Review` (`< 2`) or leave in `Doing` if `2/2`.
+   - Append `**Ready for Review**` per [comments.md](../vikunja/references/comments.md) (include `git diff <base>...<branch>`, `git log --oneline <base>..<branch>`, validation & adversarial-review summary with reviewer model/thinking level, and review focus points).
+   - Move to `Wait for Review` if `count < limit` (default `2`), or leave in `Doing` if full.
 3. Report the concise handoff in chat and **stop**—never push, open a PR, merge, move to `Delivered`, or start another task automatically.

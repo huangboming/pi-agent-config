@@ -14,7 +14,7 @@ Read this reference when creating, refining, updating a task's `description`, or
   - Work spans different repositories (a card binds to one repo/worktree) or **> 2 independent runtimes/bindings/services**.
 
 ## Title Format
-- Prefix every title with the target project name: `<项目>：<动作> + <对象/范围> + <目标或结果>`.
+- Prefix every title with the target project name: `<项目>：<动作> + <对象/范围> + <目标或结果>`. Normalize rough user-supplied inline titles to this format even for quick Inbox/backlog captures.
 - Resolve `<项目>` from the explicitly discussed project, or default to the current repository name (ask first if neither is clear).
 - Avoid vague titles such as "优化性能", "修复问题", or "跟进逻辑".
 

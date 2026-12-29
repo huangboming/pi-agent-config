@@ -67,7 +67,7 @@ Once approved, write the brief to a temp file outside the repository, launch, im
 Once `wait-test.sh` returns `Wait status: completed` (or the user explicitly asks you to check):
 
 1. Review the output from `wait-test.sh` (or run `<skill-dir>/scripts/inspect-test.sh --repo <repository> --session <session>` if checking manually or needing deeper `--lines` scrollback).
-2. Check `Worktree integrity:` first. If it prints `WARNING: WORKTREE CHANGED SINCE LAUNCH`, inspect `git status` and `git diff` to distinguish leftover test artifacts from accidental source mutations before proceeding.
+2. Check `Worktree integrity:` first (if it prints `WARNING: WORKTREE CHANGED SINCE LAUNCH`, inspect `git status` and `git diff` to distinguish leftover test artifacts from accidental source mutations), and confirm `## Cleanup & remaining blind spots` cites observed proof that all spawned background processes and ephemeral ports exited cleanly.
 3. Read the persisted final response and pane tail, confirming the test turn completed cleanly.
 4. **Calibrate independently with a per-failure disposition:** Reproduce or verify reported failures against the actual code and environment. Do **not** dismiss a real failure as flakiness without evidence, and do **not** treat an environment-setup snag as a product defect without checking. For each failure, report an explicit disposition—**Confirmed** (minimal fix/next step), **Environment / test snag** (with evidence), or **Deferred** (reason and remaining risk).
 

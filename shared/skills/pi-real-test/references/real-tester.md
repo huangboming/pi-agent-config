@@ -17,7 +17,7 @@ Inspect the approved test plan in the brief, `git status` / `git diff`, and rele
 2. **Interactive CLI / TUI testing:** When verifying interactive terminal apps (TUI dialogs, slash commands, prompts, keybindings), run the target in a **separate temporary `tmux` session**, drive it with `tmux send-keys`, and capture readable text snapshots after each meaningful step via `tmux capture-pane -p` (not raw ANSI `pipe-pane` streams). If snapshots or logs are long, save them in a `/tmp` directory (referenced in the report if kept for audit, or removed on clean pass) and kill the helper `tmux` session before finishing.
 3. **Primary user flows:** Verify core happy paths end-to-end and inspect actual stdout, stderr, exit codes, HTTP responses, logs, and resulting filesystem/state changes.
 4. **Edge cases & failure UX:** Test invalid inputs, missing dependencies/config, boundary values, repeated/idempotent runs, and error messages from a user's perspective.
-5. **Lifecycle & cleanliness:** Verify startup, shutdown, signal handling, and that execution leaves no unexpected temp files or dirty worktree state behind.
+5. **Lifecycle & cleanliness:** Verify startup, shutdown, signal handling, and clean teardown: after stopping any spawned servers, nodes, or helper `tmux` sessions, explicitly verify via `ps`/`lsof`/PID checks that no background processes or test ports remain open and no unexpected temp files or dirty worktree state remain.
 6. **Strict evidence (no false equivalence):** Never infer a scenario passes without running it fresh and observing its output. Re-testing a fix requires re-running the full reproduction scenario. Record exact commands, inputs, exit codes, and key observed outputs.
 </testing_approach>
 
@@ -56,5 +56,5 @@ Numbered list of confirmed failures (write `None.` if `passed`). Each item must 
 - **Suspected area:** relevant file/line pointer if inspected (optional if black-box only)
 
 ## Cleanup & remaining blind spots
-Confirm worktree/process cleanup status and list any behaviors or environments that could not be realistically exercised.
+Confirm worktree cleanliness with directly observed verification that all spawned background PIDs, ephemeral ports, and helper `tmux` sessions exited cleanly, and list any behaviors or environments that could not be realistically exercised.
 </output_contract>
