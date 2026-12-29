@@ -65,7 +65,7 @@ The TPS hook reads the supplied `transcriptPath` (`transcript_full.jsonl` or `tr
 
 | Server | Managed policy | Purpose |
 | --- | --- | --- |
-| `vikunja` | `timeoutSeconds: 30`, `enabledTools` (12 tools: `projects_list`, `projects_read`, `tasks_list`, `tasks_read`, `tasks_create`, `tasks_update`, `task_comments_list`, `task_comments_create`, `labels_list`, `labels_create`, `find_action`, `do_action`) | Bounds call latency and narrows directly exposed tools to Kanban workflow and append-only comment operations. Because `do_action` can invoke any server-authorized action and `mcp(vikunja/*)` is auto-allowed, destructive edit/delete and admin restrictions depend on the least-privilege Bot User token minted by [`create-vikunja-bot-token.mjs`](../../../scripts/create-vikunja-bot-token.mjs)—do not substitute a full-access personal token. |
+| `vikunja` | `timeoutSeconds: 30`, `enabledTools` (10 tools: `projects_list`, `tasks_read`, `tasks_create`, `tasks_update`, `task_comments_list`, `task_comments_create`, `labels_list`, `labels_create`, `find_action`, `do_action`) | Bounds call latency and narrows directly exposed tools to Kanban workflow and append-only comment operations (excluding unfiltered `tasks_list` so board scans use `do_action` `project_view_buckets_tasks_list` with lean `fields`). Because `do_action` can invoke any server-authorized action and `mcp(vikunja/*)` is auto-allowed, destructive edit/delete and admin restrictions depend on the least-privilege Bot User token minted by [`create-vikunja-bot-token.mjs`](../../../scripts/create-vikunja-bot-token.mjs)—do not substitute a full-access personal token. |
 
 ## Applying changes
 

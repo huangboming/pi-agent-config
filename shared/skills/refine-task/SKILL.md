@@ -12,7 +12,7 @@ Turn a raw Vikunja card or rough idea into a decision-complete task contract so 
 - **Read-only on the repository:** Inspect code, Git history, tests, and docs freely; never edit files, create branches, or run destructive commands during refinement.
 - **Explore before asking:** Answer codebase, `AGENTS.md`, test, Git log, and Vikunja board questions by inspecting directly instead of asking the user.
 - **High-signal alignment:** For medium or larger tasks, propose a cohesive baseline together with its key decision forks (recommended option + material trade-off per fork) instead of dragging out micro-questions one turn at a time. Batch 2–4 genuinely independent decisions when `questionnaire` or `ask_question` is available; ask dependent forks one at a time.
-- **Vikunja contract compliance:** Follow [vikunja](../vikunja/SKILL.md) (lean MCP protocol & Workflow 1) and [card-contract.md](../vikunja/references/card-contract.md) (do not load `comments.md`). **Never create/update a card or attach `refined` before Q&A converges and the user approves the full preview in chat.** When asked to both record and refine a new idea, explore and align first, then preview and persist once (no separate raw-card preview round-trip).
+- **Vikunja contract compliance:** Follow [vikunja](../vikunja/SKILL.md) (lean MCP protocol) and [card-contract.md](../vikunja/references/card-contract.md) (skip `comments.md` and `lifecycle.md`). **Never create/update a card or attach `refined` before Q&A converges and the user approves the full preview in chat.** When asked to both record and refine a new idea, explore and align first, then preview and persist once (no separate raw-card preview round-trip).
 
 ## Workflow
 
@@ -40,7 +40,7 @@ Present the full proposed `title` and Markdown `description` per [card-contract.
 - Include natural stage boundaries in `## 设计方案` for multi-stage work (omit `## 设计方案` only for trivial changes), and include exact verification commands plus agreed post-review `create-pr` or isolated live test scenarios in `## DoD`.
 
 ### 5. Persist to Vikunja & Stop
-Once confirmed, persist via [vikunja](../vikunja/SKILL.md) Workflow 1:
+Once confirmed, persist via [vikunja](../vikunja/SKILL.md) (`format: "markdown"`):
 - Keep in `Inbox` + attach `refined` by default (stay in place without `refined` if already in `Commit to do` or `Doing`).
 - Move to `Commit to do` (`< 3`) and detach `refined` **only** if explicitly asked to schedule now.
 - Report `#<index> (ID <id>)`, final title, and current bucket concisely, then **stop**—do not start implementation unless explicitly asked. (For large or multi-stage cards, note that starting `run-task` in a fresh session at default thinking avoids carrying design-chat context into execution.)

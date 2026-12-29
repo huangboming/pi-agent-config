@@ -3,8 +3,6 @@
     "timeoutSeconds": 30,
     "enabledTools": [
       "projects_list",
-      "projects_read",
-      "tasks_list",
       "tasks_read",
       "tasks_create",
       "tasks_update",

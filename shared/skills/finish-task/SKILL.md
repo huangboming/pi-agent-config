@@ -37,7 +37,7 @@ Close the current task cleanly without recommending, prioritizing, selecting, or
 - Preserve existing `AGENTS.md` tracking policy: do not change ignore/tracking state, stage, commit, open a PR, or push knowledge updates.
 
 ## 4. Deliver on Vikunja
-- Follow [vikunja](../vikunja/SKILL.md) (Workflow 5) and [comments.md](../vikunja/references/comments.md) (`**Delivered**`).
+- Follow [vikunja](../vikunja/SKILL.md) (lean MCP protocol; never deliver a PR-backed task merely because a PR was opened) and [comments.md](../vikunja/references/comments.md) (`**Delivered**`).
 - Using the matching accepted card resolved in Step 1: check off satisfied `## DoD` (`- [x]`), strip any leftover `## Blocked`, move to `Delivered`, append `**Delivered**`, and report `#<index> (ID <id>)`.
 - If neither `Wait for Review` nor `Doing` holds a matching card: leave Vikunja untouched and note that no card was linked (so the user can ask to backfill `Delivered` if desired).
 

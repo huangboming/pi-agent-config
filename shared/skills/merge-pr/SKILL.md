@@ -32,7 +32,7 @@ Monitor CI checks on an open GitHub pull request, merge it once all checks and m
 1. Inspect checks (`gh pr checks <pr>`). If no checks appear right after a push, wait briefly (a few seconds, up to ~30s) and re-check to distinguish queued CI registration from repositories with no configured checks.
 2. Monitor checks until completion with `gh pr checks <pr> --watch --fail-fast`, using a bounded wait (e.g., 15–20 minutes).
 3. Handle outcomes:
-   - **Failure or cancellation (any check):** Fetch the failing run's concise log tail (`gh run view <run-id> --log-failed`), report the failing check name, URL, and key error lines, and **stop** (do not merge, edit code, push, or run `finish-task`, even for a non-required check unless the user explicitly authorized ignoring it).
+   - **Failure or cancellation (any check):** Fetch bounded failure context (`gh run view <run-id> --log-failed | tail -n 120`, or filter to the failing job first so large CI logs do not flood context), report the failing check name, URL, and key error lines, and **stop** (do not merge, edit code, push, or run `finish-task`, even for a non-required check unless the user explicitly authorized ignoring it).
    - **Timeout while pending:** Report the pending check names and URLs and **stop**.
    - **All green (or no checks configured, noted explicitly):** Proceed to Step 3.
 
