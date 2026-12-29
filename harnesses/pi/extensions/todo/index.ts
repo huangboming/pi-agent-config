@@ -141,6 +141,7 @@ export default function (pi: ExtensionAPI) {
 		description: "Manage execution steps for the current task. Actions: list, add (text), toggle (id), clear",
 		promptSnippet: "Track task-local execution steps; use /todos to view them",
 		promptGuidelines: [
+			"Call todo directly as a top-level tool (never via tools.todo inside codemode).",
 			"Use todo for non-trivial multi-step work, keeping its list limited to the current task and updating it as steps finish.",
 			"Use todo for execution steps, not long-term backlog or delivery status; Vikunja remains the source of truth for those. Clear todo when starting an unrelated task.",
 		],

@@ -12,6 +12,9 @@
     "local-vllm/deepseek-v4.1-flash"
   ],
   "defaultTools": ["+codemode"],
+  "codemode": {
+    "mode": "only"
+  },
   "theme": "precision-cockpit-light/precision-cockpit-dark",
   "treeFilterMode": "user-only",
   "hideThinkingBlock": true,

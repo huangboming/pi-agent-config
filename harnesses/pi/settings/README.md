@@ -33,9 +33,12 @@ Keep the default model in `enabledModels`; otherwise a new session starts with t
 
 ## Tool selection
 
-`defaultTools` is managed as `["+codemode"]`, enabling codemode alongside Pi's default tools rather than replacing them.
+| Setting | Managed value | Effect |
+| --- | --- | --- |
+| `defaultTools` | `["+codemode"]` | Enables `codemode` alongside Pi's default active tool set. |
+| `codemode.mode` | `"only"` | Routes active built-in and extension tools (such as `read`, `bash`, `edit`, and `write`) through `codemode` scripts instead of exposing them directly, reducing sequential tool-call round-trips and raw context dumps. |
 
-`codemode.mode` is intentionally not managed. Its default `on` mode keeps `read`, `bash`, `edit`, and `write` directly callable; tools are not forced through codemode as they would be in `only` mode.
+Model-only tools such as `todo` and `questionnaire` remain directly callable at the top level in `only` mode. Unmanaged sibling fields under `codemode` are preserved.
 
 ## Extensions
 
