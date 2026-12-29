@@ -92,8 +92,8 @@ export default function questionnaire(pi: ExtensionAPI) {
 			"Ask the user one or more questions. Use for clarifying requirements, getting preferences, or confirming decisions. For single questions, shows a simple option list. For multiple questions, shows a tab-based interface.",
 		promptSnippet: "Ask a focused question with options or free-text input",
 		promptGuidelines: [
-			"Use questionnaire in interactive TUI mode when a decision or clarification is needed; ask in plain text in other modes.",
-			"Use questionnaire with one focused question at a time by default. Batch only independent questions; wait for answers before formulating dependent follow-up questions.",
+			"Call questionnaire directly as a top-level tool (never via tools.questionnaire inside codemode) in interactive TUI mode for user decisions; ask in plain text in other modes.",
+			"Batch 2–4 genuinely independent questions in one call; ask one question at a time only for sequential dependent forks.",
 		],
 		exposure: "model-only",
 		executionMode: "sequential",
