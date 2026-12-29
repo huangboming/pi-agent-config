@@ -12,7 +12,7 @@
     "remoteImages": false
   },
   "git": {
-    "enabled": false
+    "enabled": true
   },
   "keyboard": {
     "keymap": "vscode"
