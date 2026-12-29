@@ -17,7 +17,7 @@ From the repository root:
 - Statusline: `~/.gemini/antigravity-cli/statusline.sh`
 - Lifecycle hooks: `~/.gemini/config/hooks.json` (merged by top-level hook name) and linked scripts under `~/.gemini/config/hooks/`
 - MCP: `~/.gemini/config/mcp_config.json`
-- Composed instructions: `~/.gemini/config/rules/agent-environment.md` (`trigger: always_on`; appends optional `harnesses/agy/instructions.md` after selected `shared/instructions/` fragments)
+- Composed instructions: `~/.gemini/config/rules/agent-environment.md` (`trigger: always_on`; appends [`instructions.md`](instructions.md) after selected `shared/instructions/` fragments)
 
 The skills manifest, lifecycle hooks, MCP, and global rules locations are also read by the Antigravity App. CLI settings and the statusline are CLI-specific. Existing unmanaged manifest entries/exclusions and other discovery directories remain unmanaged. Native skills added under this harness's `skills/` directory are also registered; native/shared name collisions are rejected.
 
