@@ -3,12 +3,14 @@
   "enabled": true,
   "historian": {
     "pi": {
-      "model": "openai/gpt-6.1-terra"
+      "model": "openai/gpt-6.1-terra",
+      "fallback_models": ["local-vllm/deepseek-v4.1-flash"]
     }
   },
   "dreamer": {
     "pi": {
-      "model": "openai/gpt-6.1-terra"
+      "model": "openai/gpt-6.1-terra",
+      "fallback_models": ["local-vllm/deepseek-v4.1-flash"]
     }
   },
   "embedding": {
