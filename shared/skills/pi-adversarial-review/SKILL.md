@@ -10,7 +10,7 @@ Launch an independent reviewer in an interactive Pi `tmux` session to challenge 
 
 ## Boundaries
 
-- **Read-only reviewer:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md) automatically (do not read it in the orchestrator), disables extensions/skills/prompts, and exposes only `read,bash` (no `edit,write`).
+- **Read-only reviewer:** [launch-review.sh](./scripts/launch-review.sh) injects [adversarial-reviewer.md](./references/adversarial-reviewer.md) automatically (do not read it in the orchestrator), disables third-party extensions/skills/prompts/MCP, enables `builtin:codemode`, and exposes only `read,bash,codemode` (no `edit,write`).
 - **Fail-closed model routing:**
   - Canonical default is `openai-codex/gpt-6.3-astra` (`medium`), overridable via `--model` and `--thinking`.
   - Never carry another model's elevated thinking level (such as `max`) onto `gpt-6.3-astra`.

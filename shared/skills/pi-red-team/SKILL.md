@@ -6,50 +6,36 @@ compatibility: Requires git, tmux, jq, shasum, python3, Pi, and local-vllm/deeps
 
 # Pi Red Team
 
-Orchestrate deep, authorized offensive security verification against your own repositories—combining **white-box threat modeling by the orchestrator** with **high-frequency dynamic Proof-of-Exploitation probing by the local model** (`local-vllm/deepseek-v4.1-flash`) across services/APIs, client SDKs, cryptographic/wallet modules, CLI/agent guardrails, and multi-repo trust chains.
+Orchestrate authorized offensive security verification against your own repositories—pairing **white-box threat modeling by the orchestrator** with **high-frequency dynamic PoC probing by the local model** (`local-vllm/deepseek-v4.1-flash`) across APIs/services, SDKs, crypto/wallet modules, CLI guardrails, and multi-repo trust chains.
 
 ## Hard Invariants
 
-- **Fail-closed local-model routing (zero cloud leak):**
-  - [launch-redteam.sh](./scripts/launch-redteam.sh) probes `local-vllm/deepseek-v4.1-flash` via `shared/scripts/local_model.py` (default thinking: `high` for DeepSeek, which supports `off`/`low`/`high`/`max`; `medium` for other explicitly authorized models) and **exits `2` without launching** when offline.
-  - Never silently fall back to cloud APIs—use `--model` or `--fallback` for cloud execution **only** when the user explicitly authorizes it for a non-sensitive target.
-- **Read-only on product source, isolated `/tmp` execution:**
-  - `launch-redteam.sh` injects [red-teamer.md](./references/red-teamer.md) automatically (do not read it in the orchestrator), disables extensions/skills/prompts, exposes only `read,bash` (no `edit,write`), and fingerprints a single Git repo or every child repo in a multi-repo workspace.
-  - Keep all target worktrees `UNCHANGED`; only the orchestrator writes under `<target-main-root>/.agents/security/`.
-- **Host-safe rules of engagement:** Probes target only isolated `/tmp` harnesses, mock servers, or local instances spawned on `127.0.0.1` ephemeral ports unless the user explicitly authorizes a target endpoint. DoS, graph-amplification, and race probes enforce strict caps (`concurrency <= 32`, `timeout <= 10s`, bounded scaling inputs).
-- **Proof-by-Exploitation & independent calibration:** Never accept a static guess or a misread `400/500` error as a confirmed vulnerability. Every `Confirmed` finding requires a reproducible runtime PoC that the orchestrator independently verifies before persisting the report.
-- **Bounded-wait handoff:** After launching or sending a follow-up, share the printed `Attach:` / `Switch:` command and immediately run [wait-redteam.sh](./scripts/wait-redteam.sh) (default `--timeout 240`), following its printed `Next action:` on `running` or `failed`. Never schedule timers, run `sleep`, or poll `tmux` / `inspect-redteam.sh` in a loop.
+- **Fail-closed local-model routing (zero cloud leak):** [launch-redteam.sh](./scripts/launch-redteam.sh) probes `local-vllm/deepseek-v4.1-flash` via `shared/scripts/local_model.py` (default thinking: `high` for DeepSeek [`off`/`low`/`high`/`max`]; `medium` for explicitly authorized other models) and **exits `2` without launching** when offline. Never silently fall back to cloud APIs; pass `--model`/`--fallback` for cloud **only** when explicitly authorized for a non-sensitive target.
+- **Read-only on product source, isolated `/tmp` execution:** `launch-redteam.sh` injects [red-teamer.md](./references/red-teamer.md) automatically (do not read it in the orchestrator), disables third-party extensions/skills/prompts/MCP, enables `builtin:codemode`, exposes only `read,bash,codemode` (no `edit,write`), and fingerprints single or multi-repo worktrees. Keep all target worktrees `UNCHANGED`; only the orchestrator writes under `<target-main-root>/.agents/security/`.
+- **Host-safe rules of engagement:** Probe only isolated `/tmp` harnesses, mock servers, or local `127.0.0.1` ephemeral-port instances unless another endpoint is explicitly authorized. Cap DoS/amplification/race probes (`concurrency <= 32`, `timeout <= 10s`, bounded scaling inputs).
+- **Proof-by-Exploitation & independent calibration:** Never accept static guesses or clean `400/500` rejections as confirmed exploits. Every `Confirmed` finding requires a reproducible runtime PoC independently verified by the orchestrator before persisting the report.
+- **Bounded-wait handoff:** After launch or follow-up, share the `Attach:`/`Switch:` command and immediately run [wait-redteam.sh](./scripts/wait-redteam.sh) (default `--timeout 240`), following its `Next action:` on `running`/`failed`. Never schedule timers, `sleep`, or poll `tmux`/`inspect-redteam.sh` in a loop.
 
 ## Workflow
 
 ### 1. Resolve Target, Threat Model & Preflight
-
 1. **Resolve `<target-root>` and `<target-main-root>`:**
-   - **Single Git repository (including linked worktrees):** Pass the checkout/worktree to `--repo`. Resolve `<target-main-root>` to the main checkout (parent of `git -C <repo> rev-parse --path-format=absolute --git-common-dir`) so `.agents/security/` persists in the main checkout rather than dirtying temporary worktrees.
-   - **Multi-repo parent workspace (e.g., `/path/to/v-project` containing `vgraph/`, `sdk/`, `wallet/`):** Pass the parent directory to `--repo` for cross-repository boundary campaigns; `<target-main-root>` is that parent directory (also read child `<child-repo>/.agents/security/threat-model.md` files when relevant).
-2. **Load or bootstrap `<target-main-root>/.agents/security/threat-model.md`:**
-   - If it exists, read it and check whether recent code changes introduce new entry points or trust boundaries.
-   - If missing, inspect the repository's real entry points, sensitive assets, trust boundaries, and build/test commands, then draft a concise (~40–60 line) threat model using [threat-model-template.md](./references/threat-model-template.md) to approve alongside the campaign brief.
-3. **Probe local model & run opportunistic deterministic scanners:**
-   - Check local model reachability:
-     ```bash
-     python3 <skill-dir>/../../scripts/local_model.py probe --model local-vllm/deepseek-v4.1-flash --json
-     ```
-   - Opportunistically check `command -v` for installed, non-mutating stack scanners (`gitleaks`, `osv-scanner`, `semgrep --metrics=off`, `govulncheck`, `cargo audit`, `pnpm/npm audit`, `pip-audit`, or targeted `go test -race`).
-   - Run fast high-signal checks (scratch output under `/tmp`) to seed leads; silently skip uninstalled tools without installing packages.
+   - **Single repo (or linked worktree):** Pass checkout/worktree to `--repo`; `<target-main-root>` is parent of `git -C <repo> rev-parse --path-format=absolute --git-common-dir` so `.agents/security/` persists in the main checkout without dirtying worktrees.
+   - **Multi-repo workspace:** Pass the parent directory to `--repo` (`<target-main-root>` is that parent; also read relevant child `<child-repo>/.agents/security/threat-model.md` files).
+2. **Load or bootstrap `<target-main-root>/.agents/security/threat-model.md`:** Read existing threat model (updating for new boundaries), or inspect entry points, assets, trust boundaries, and build/test commands to draft a ~40–60 line model using [threat-model-template.md](./references/threat-model-template.md) for approval alongside the brief.
+3. **Probe local model & run opportunistic scanners:**
+   ```bash
+   python3 <skill-dir>/../../scripts/local_model.py probe --model local-vllm/deepseek-v4.1-flash --json
+   ```
+   Check `command -v` for installed non-mutating stack scanners (`gitleaks`, `osv-scanner`, `semgrep --metrics=off`, `govulncheck`, `cargo audit`, `pnpm/npm audit`, `pip-audit`, targeted `go test -race`), run fast high-signal checks (scratch output in `/tmp`) to seed leads, and skip uninstalled tools without installing packages.
 
 ### 2. Design Falsifiable Attack Brief & Align
+Match scope to the request (**Diff-Scoped Micro-Pentest** on `git diff` changes, or **Component / Cross-Repo Campaign** on a subsystem or trust chain) and write **3–6 concrete, falsifiable hypotheses** grounded in inspected `file:line` paths (split `> 4` hypotheses across 2 focused rounds via `send-followup.sh` so each turn stays bounded ~10m).
 
-Select the campaign scope matching the user's request:
-- **Diff-Scoped Micro-Pentest:** Focus on uncommitted/branch `git diff` changes, modified parsers/handlers, and callers crossing trust boundaries.
-- **Component / Cross-Repo Campaign:** Deep audit of a subsystem (authz matrix, query/graph engine, SDK malicious-peer handling, wallet signing/secret lifecycle, or cross-repo `upstream -> sdk -> wallet` poisoning).
+Present the concise brief (plus `threat-model.md` draft if new/updated) and wait for approval unless already authorized (for explicitly approved continuous multi-stage campaigns, proceed across modules without per-stage pauses unless scope changes or a blocker arises).
 
-Decompose the attack into **3–6 concrete, falsifiable hypotheses** grounded in inspected `file:line` paths:
-- Avoid vague "pentest everything" prompts; when a stage covers `> 4` hypotheses, split probing across 2 focused rounds via `send-followup.sh` so each turn stays bounded within ~10m.
-- Present the concise brief (plus `threat-model.md` draft if bootstrapping/updating) and wait for user approval—unless already approved (when continuous multi-stage execution was explicitly authorized, proceed across modules without per-stage pauses unless scope changes or a blocker arises).
-
-- **When `local-vllm` is ONLINE:** Upon approval, write/update `<target-main-root>/.agents/security/threat-model.md` (do not touch `.gitignore`, assuming `.agents` is already ignored) and proceed to **Step 3**.
-- **When `local-vllm` is OFFLINE:** Follow **Fail-Closed White-Box Mode** in [report-and-offline.md](./references/report-and-offline.md).
+- **`local-vllm` ONLINE:** Upon approval, save/update `<target-main-root>/.agents/security/threat-model.md` (do not touch `.gitignore`) and proceed to Step 3.
+- **`local-vllm` OFFLINE:** Follow **Fail-Closed White-Box Mode** in [report-and-offline.md](./references/report-and-offline.md).
 
 Brief format passed to `launch-redteam.sh` (MUST start with `# Red-team target`):
 
@@ -60,7 +46,7 @@ Brief format passed to `launch-redteam.sh` (MUST start with `# Red-team target`)
 - Threat model: <path to .agents/security/threat-model.md>
 
 # Falsifiable attack hypotheses (primary targets)
-1. [H1 - <AuthZ / TOCTOU / Malicious Peer / Signing / Leak / Amplification>] `<file>:<line>` — <concrete abuse hypothesis, violated invariant, and suggested probe strategy (e.g., /tmp mock server, barrier concurrency script, crafted harness)>
+1. [H1 - <AuthZ / TOCTOU / Malicious Peer / Signing / Leak / Amplification>] `<file>:<line>` — <concrete abuse hypothesis, violated invariant, and probe strategy>
 2. [H2 - <category>] `<file>:<line>` — <hypothesis and runtime proof criterion>
 3. [H3 - <category>] `<file>:<line>` — <hypothesis and runtime proof criterion>
 
@@ -73,8 +59,7 @@ Brief format passed to `launch-redteam.sh` (MUST start with `# Red-team target`)
 ```
 
 ### 3. Launch, Await & Multi-Round Deepening
-
-Write the approved brief to a `/tmp` file, launch, immediately remove the `/tmp` file, report the `tmux` attach command, and await completion:
+Write the approved brief to `/tmp`, launch, immediately remove the temp file, share the `tmux` attach command, and await completion:
 
 ```bash
 <skill-dir>/scripts/launch-redteam.sh \
@@ -91,10 +76,9 @@ Write the approved brief to a `/tmp` file, launch, immediately remove the `/tmp`
   [--timeout 240]
 ```
 
-If `launch-redteam.sh` exits `2` (`local-vllm` went offline just before launch), switch cleanly to the **Fail-Closed White-Box Mode** in Step 2.
+If `launch-redteam.sh` exits `2`, switch to **Fail-Closed White-Box Mode** in [report-and-offline.md](./references/report-and-offline.md).
 
-**Optional multi-round follow-up (chaining promising leads):**
-When Round 1 completes, if a probe surfaced a partial bypass, subtle oracle/error discrepancy, race window, or cross-repo deserialization primitive worth chaining deeper, keep the `tmux` session alive, write a focused Round 2 prompt file under `/tmp`, dispatch via [send-followup.sh](./scripts/send-followup.sh), await via `wait-redteam.sh`, and delete the `/tmp` prompt file once the turn completes:
+**Optional Round 2 follow-up:** If Round 1 surfaces a promising partial bypass, oracle discrepancy, race window, or chaining primitive, keep the `tmux` session alive, write a focused `/tmp` follow-up prompt, dispatch via [send-followup.sh](./scripts/send-followup.sh), await via `wait-redteam.sh`, and delete the `/tmp` prompt file once the turn completes:
 
 ```bash
 <skill-dir>/scripts/send-followup.sh \
@@ -103,20 +87,14 @@ When Round 1 completes, if a probe surfaced a partial bypass, subtle oracle/erro
 ```
 
 ### 4. Independently Verify PoCs & Calibrate
-
-Once probing finishes:
-1. Check `Worktree integrity:` from `wait-redteam.sh` (or [inspect-redteam.sh](./scripts/inspect-redteam.sh)). If `WARNING: WORKTREE CHANGED SINCE LAUNCH` appears, inspect `git status` / `git diff` across affected repo(s) immediately before proceeding.
-2. **Reproduce every claimed `Confirmed` vulnerability independently:** Run the minimal PoC yourself in an isolated `/tmp` directory (cleaning up afterward) or verify the exact code + runtime evidence. Downgrade or discard false positives (such as mistaking a clean `400/403` rejection or broken mock script for an exploit).
-3. Assign each finding a calibrated disposition:
-   - **Confirmed (PoC verified):** reproducible runtime invariant violation + smallest root-cause fix direction.
-   - **Unverified Static Lead:** concrete reachable risk in `file:line`, dynamic verification blocked or deferred (`local-vllm` offline / missing external runtime).
-   - **Falsified / Defended:** tested hypothesis where existing controls held.
+1. Check `Worktree integrity:` from `wait-redteam.sh` (or [inspect-redteam.sh](./scripts/inspect-redteam.sh)); inspect `git status`/`git diff` immediately on `WARNING: WORKTREE CHANGED SINCE LAUNCH`.
+2. **Independently reproduce every claimed `Confirmed` vulnerability** in an isolated `/tmp` directory (cleaning up afterward) or verify exact code + runtime evidence; discard false positives.
+3. Classify each finding: **Confirmed (PoC verified)** (with minimal root-cause fix direction), **Unverified Static Lead** (reachable `file:line`, dynamic check blocked/deferred), or **Falsified / Defended**.
 
 ### 5. Close Session & Persist Security Report
-
-1. If a `tmux` session was launched, close it gracefully via [finish-redteam.sh](./scripts/finish-redteam.sh):
+1. Close any launched `tmux` session gracefully:
    ```bash
    <skill-dir>/scripts/finish-redteam.sh --session <unique-tmux-session>
    ```
-2. Read [report-and-offline.md](./references/report-and-offline.md) and persist the full report in the user's language under `<target-main-root>/.agents/security/reports/`.
-3. Reply in chat with a **concise executive summary only** (do not paste the full report): posture verdict & counts, exact saved report path (and `threat-model.md` path if created/updated), one bullet per confirmed vulnerability or top static lead (`file:line` — impact & fix direction), and key blind spots. Do **not** patch target code unless the user asks to fix the findings next.
+2. Read [report-and-offline.md](./references/report-and-offline.md) and write the full report in the user's language under `<target-main-root>/.agents/security/reports/`.
+3. Reply in chat with a **concise executive summary only** (do not paste the full report): posture verdict & counts, saved report and `threat-model.md` paths, one bullet per confirmed vulnerability or top static lead (`file:line` — impact & fix direction), and key blind spots. Do **not** patch target code unless asked next.

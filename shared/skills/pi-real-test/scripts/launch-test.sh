@@ -180,10 +180,12 @@ pi_args=(
   --session-id "$pi_session_id"
   --name "$session"
   --no-extensions
+  -e builtin:codemode
+  --no-mcp
   --no-skills
   --no-prompt-templates
   --no-approve
-  --tools "read,bash"
+  --tools "read,bash,codemode"
   --append-system-prompt "$tester_prompt"
   --
   "$prompt"

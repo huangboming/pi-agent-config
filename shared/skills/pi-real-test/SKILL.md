@@ -10,7 +10,7 @@ Launch an independent tester in an interactive Pi `tmux` session to exercise the
 
 ## Boundaries
 
-- **No source mutation:** [launch-test.sh](./scripts/launch-test.sh) injects [real-tester.md](./references/real-tester.md) automatically (do not read it in the orchestrator), disables extensions/skills/prompts, and exposes only `read,bash` (no `edit,write`).
+- **No source mutation:** [launch-test.sh](./scripts/launch-test.sh) injects [real-tester.md](./references/real-tester.md) automatically (do not read it in the orchestrator), disables third-party extensions/skills/prompts/MCP, enables `builtin:codemode`, and exposes only `read,bash,codemode` (no `edit,write`).
 - **Local-first model routing & thinking defaults:**
   - Default probes `local-vllm/deepseek-v4.1-flash` via Pi's local `models.json` and falls back to `openai-codex/gpt-6.3-astra` with an explicit `Model fallback:` notice when offline.
   - Omitted `--thinking` defaults to `high` for `local-vllm/deepseek-v4.1-flash` (`off`/`low`/`high`/`max`, no `medium`; use `low` for simple smoke scripts and avoid `max` overhead) and `medium` for fallback `openai-codex/gpt-6.3-astra`.

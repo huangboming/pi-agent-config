@@ -259,7 +259,10 @@ class PiRedTeamSkillTests(unittest.TestCase):
         exec_line = next(line for line in launch["runner_text"].splitlines() if line.startswith("exec "))
         exec_tokens = shlex.split(exec_line)
         tools_idx = exec_tokens.index("--tools")
-        self.assertEqual(exec_tokens[tools_idx + 1], "read,bash")
+        self.assertEqual(exec_tokens[tools_idx + 1], "read,bash,codemode")
+        self.assertIn("--no-mcp", exec_tokens)
+        ext_idx = exec_tokens.index("-e")
+        self.assertEqual(exec_tokens[ext_idx + 1], "builtin:codemode")
         self.assertIn("red-teamer.md", launch["runner_text"])
         self.assertIn(str(threat_model), launch["runner_text"])
 
