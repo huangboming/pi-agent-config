@@ -35,14 +35,14 @@ python3 <skill-dir>/scripts/extract-sessions.py \
   [--exclude-session <current-session-id>]
 ```
 
-- Default window is `14` days unless the user specifies another range (`--days`).
-- The script filters out automated child-worker sessions (`pi-adversarial-review`, `pi-real-test`, `pi-red-team`, `pi-stage-execute` prompts), drops pre-cutoff turns from long-running sessions by turn timestamp, redacts common secret patterns, and writes `stats.json`, `index.json`, and balanced `chunks/batch_*.md` files.
+- Default window is `14` days unless the user specifies another range (`--days`), with `--batches` as the minimum batch count and `--max-batch-kb` (default `96`) auto-splitting larger windows so local batches stay bounded.
+- The script filters out automated child-worker sessions (`pi-adversarial-review`, `pi-real-test`, `pi-red-team`, `pi-stage-execute`, and `Repository:` verification-review prompts), drops pre-cutoff turns from long-running sessions by turn timestamp, redacts common secret patterns, and writes `stats.json`, `index.json`, and balanced `chunks/batch_*.md` files.
 - Note for sandboxed environments: reading `~/.pi/agent/sessions` and sibling conversations in `~/.gemini/antigravity-cli/brain` requires explicit user approval outside the workspace sandbox; keep only this single read-only extraction step unsandboxed and do all downstream analysis on the extracted digest.
 
 ### 3. Read Full Batches (No Cherry-Picking)
 Read `stats.json`, then cover **all** generated `chunks/batch_*.md` files in full—preferring local `local-vllm/deepseek-v4.1-flash` when reachable so raw transcripts stay local and save cloud tokens, and falling back directly to the harness's native path (never `openai-codex/gpt-6.3-astra`) when unavailable:
 
-1. **Try local batch extraction first** via [analyze-batches.py](./scripts/analyze-batches.py) (2s preflight probe against Pi's local `models.json`; in sandboxed `agy`, this single HTTP call to local vLLM requires running outside the sandbox):
+1. **Try local batch extraction first** via [analyze-batches.py](./scripts/analyze-batches.py) (2s preflight probe against Pi's local `models.json`, sequential `--concurrency 1` with `300s` per-batch timeout by default; in sandboxed `agy`, this single HTTP call to local vLLM requires running outside the sandbox):
 
 ```bash
 python3 <skill-dir>/scripts/analyze-batches.py \

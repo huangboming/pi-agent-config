@@ -38,6 +38,7 @@ AUTO_WORKER_PREFIXES = (
     "# Context",
     "You are ",
     "Review target",
+    "Repository:",
 )
 
 
@@ -329,7 +330,13 @@ def main() -> int:
         description="Extract sanitized recent Pi and agy conversation batches."
     )
     parser.add_argument("--days", type=int, default=14, help="Lookback window in days (default: 14)")
-    parser.add_argument("--batches", type=int, default=4, help="Number of Markdown batches (default: 4)")
+    parser.add_argument("--batches", type=int, default=4, help="Minimum number of Markdown batches (default: 4)")
+    parser.add_argument(
+        "--max-batch-kb",
+        type=int,
+        default=96,
+        help="Target maximum batch size in KiB before auto-splitting (default: 96; 0 disables size cap)",
+    )
     parser.add_argument(
         "--harness",
         choices=("all", "pi", "agy"),
@@ -361,6 +368,10 @@ def main() -> int:
         help="Override Pi sessions directory",
     )
     args = parser.parse_args()
+    if args.batches < 1:
+        parser.error("--batches must be at least 1")
+    if args.max_batch_kb < 0:
+        parser.error("--max-batch-kb must be >= 0")
 
     now = time.time()
     cutoff_epoch = now - args.days * 86400
@@ -481,19 +492,30 @@ def main() -> int:
                 lines.append(f"  [agent -> tools=({tools}) | reply={next_a}]")
         rendered.append("\n".join(lines))
 
-    num_batches = max(1, min(args.batches, len(rendered))) if rendered else 1
+    max_batch_bytes = args.max_batch_kb * 1024 if args.max_batch_kb > 0 else 0
     total_bytes = sum(len(s.encode("utf-8")) for s in rendered)
+    if rendered:
+        desired = args.batches
+        if max_batch_bytes > 0:
+            desired = max(desired, (total_bytes + max_batch_bytes - 1) // max_batch_bytes)
+        num_batches = min(desired, len(rendered))
+    else:
+        num_batches = 1
     target = total_bytes / num_batches if num_batches else 1
 
-    batches: list[list[str]] = [[] for _ in range(num_batches)]
-    b_idx = 0
+    batches: list[list[str]] = [[]]
     cur = 0
-    for block in rendered:
+    for idx, block in enumerate(rendered):
         sz = len(block.encode("utf-8"))
-        if batches[b_idx] and cur + sz > target * 1.15 and b_idx < num_batches - 1:
-            b_idx += 1
+        remaining_blocks = len(rendered) - idx
+        remaining_needed = num_batches - len(batches)
+        exceeds_cap = max_batch_bytes > 0 and cur + sz > max_batch_bytes
+        exceeds_target = len(batches) < num_batches and cur + sz > target * 1.15
+        must_split_for_count = remaining_needed >= remaining_blocks
+        if batches[-1] and (exceeds_cap or exceeds_target or must_split_for_count):
+            batches.append([])
             cur = 0
-        batches[b_idx].append(block)
+        batches[-1].append(block)
         cur += sz
 
     batch_info = []

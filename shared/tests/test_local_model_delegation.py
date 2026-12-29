@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCAL_MODEL_PATH = ROOT / "shared/scripts/local_model.py"
 LAUNCH_TEST_PATH = ROOT / "shared/skills/pi-real-test/scripts/launch-test.sh"
 ANALYZE_BATCHES_PATH = ROOT / "shared/skills/audit-harness/scripts/analyze-batches.py"
+EXTRACT_SESSIONS_PATH = ROOT / "shared/skills/audit-harness/scripts/extract-sessions.py"
 
 
 def _load_module(name: str, path: Path):
@@ -526,6 +527,93 @@ class AuditHarnessAnalyzeBatchesTests(unittest.TestCase):
         summary2 = json.loads(proc2.stdout)
         self.assertEqual(len(summary2["failed"]), 1)
         self.assertIn("empty response", summary2["failed"][0]["error"])
+
+
+class AuditHarnessExtractSessionsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="audit-extract-test-")
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.pi_dir = self.base / "pi-sessions"
+        self.agy_dir = self.base / "agy-brain"
+        self.out_dir = self.base / "out"
+        self.pi_dir.mkdir()
+        self.agy_dir.mkdir()
+
+    def _write_pi_session(self, name: str, session_id: str, user_messages: list[str]) -> None:
+        session_file = self.pi_dir / "repo" / f"{name}.jsonl"
+        session_file.parent.mkdir(parents=True, exist_ok=True)
+        events = [
+            {"type": "session", "id": session_id, "cwd": "/tmp/demo-repo"},
+        ]
+        for msg in user_messages:
+            events.append(
+                {
+                    "type": "message",
+                    "timestamp": "2099-01-01T00:00:00Z",
+                    "message": {"role": "user", "content": msg},
+                }
+            )
+            events.append(
+                {
+                    "type": "message",
+                    "timestamp": "2099-01-01T00:00:05Z",
+                    "message": {"role": "assistant", "model": "deepseek-v4.1-flash", "content": "done"},
+                }
+            )
+        session_file.write_text(
+            "\n".join(json.dumps(ev) for ev in events) + "\n",
+            encoding="utf-8",
+        )
+
+    def test_filters_repository_worker_prefix_and_caps_batch_size(self):
+        self._write_pi_session(
+            "auto-repo-review",
+            "auto1111-0000-0000-0000-000000000001",
+            ["Repository: /tmp/demo-repo\nKind: verification review of abc..def"],
+        )
+        self._write_pi_session(
+            "auto-review-heading",
+            "auto2222-0000-0000-0000-000000000002",
+            ["# Review target\n- Repository: /tmp/demo-repo"],
+        )
+        # Create 5 interactive sessions (~900 bytes each) and cap batches at 2 KiB.
+        payload = "x" * 700
+        for idx in range(5):
+            self._write_pi_session(
+                f"interactive-{idx}",
+                f"user{idx:04d}-0000-0000-0000-00000000000{idx}",
+                [f"interactive prompt {idx}: {payload}"],
+            )
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(EXTRACT_SESSIONS_PATH),
+                "--days",
+                "14",
+                "--batches",
+                "1",
+                "--max-batch-kb",
+                "2",
+                "--pi-dir",
+                str(self.pi_dir),
+                "--agy-dir",
+                str(self.agy_dir),
+                "--out",
+                str(self.out_dir),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        stats = json.loads(proc.stdout)
+        self.assertEqual(stats["automated_sessions_skipped"], 2)
+        self.assertEqual(stats["interactive_sessions"], 5)
+        self.assertGreaterEqual(len(stats["batches"]), 3)
+        for batch in stats["batches"]:
+            self.assertLessEqual(batch["bytes"], 2048)
 
 
 if __name__ == "__main__":

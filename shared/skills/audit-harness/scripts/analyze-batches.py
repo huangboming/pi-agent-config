@@ -149,9 +149,9 @@ def run_batch_analysis(
     extract_dir: Path,
     *,
     model_spec: str = DEFAULT_MODEL,
-    concurrency: int = 2,
+    concurrency: int = 1,
     probe_timeout: float = 2.0,
-    request_timeout: float = 180.0,
+    request_timeout: float = 300.0,
     models_file: Path | None = None,
 ) -> tuple[int, dict[str, Any]]:
     chunks_dir = extract_dir / "chunks"
@@ -266,8 +266,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--concurrency",
         type=int,
-        default=2,
-        help="Max concurrent batch requests to the local server (default: 2)",
+        default=1,
+        help="Max concurrent batch requests to the local server (default: 1)",
     )
     parser.add_argument(
         "--probe-timeout",
@@ -278,8 +278,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--request-timeout",
         type=float,
-        default=180.0,
-        help="Per-batch /chat/completions timeout in seconds (default: 180.0)",
+        default=300.0,
+        help="Per-batch /chat/completions timeout in seconds (default: 300.0)",
     )
     parser.add_argument(
         "--models-file",
